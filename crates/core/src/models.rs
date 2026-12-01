@@ -57,6 +57,8 @@ pub struct TargetDependency {
     pub dependency_type: String,
     #[serde(default)]
     pub external_url: Option<String>,
+    #[serde(default)]
+    pub hangar_project_id: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

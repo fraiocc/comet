@@ -30,6 +30,7 @@ interface HangarVersionsResponse {
       {
         name: string;
         required: boolean;
+        projectId?: number | null;
         externalUrl?: string | null;
       }[]
     >;
@@ -167,6 +168,7 @@ export async function POST(req: NextRequest) {
           name: dep.name,
           dependencyType: dep.required ? "required" : "optional",
           externalUrl: dep.externalUrl ?? null,
+          hangarProjectId: dep.projectId ?? null,
         });
       }
     }

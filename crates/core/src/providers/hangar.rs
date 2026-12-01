@@ -6,7 +6,7 @@ use reqwest::multipart::{Form, Part};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CometError, Result};
-use crate::models::{PublishRequest, PublishResult, TargetKind};
+use crate::models::{PublishRequest, PublishResult, TargetDependency, TargetKind};
 use crate::providers::Publisher;
 
 const HANGAR_API_BASE: &str = "https://hangar.papermc.io/api/v1";
@@ -50,6 +50,54 @@ impl HangarPublisher {
         let auth = resp.json::<HangarAuthResponse>().await?;
         Ok(auth.token)
     }
+
+    async fn lookup_project_id(&self, name: &str) -> Result<Option<u64>> {
+        let resp = self
+            .http
+            .get(format!("{HANGAR_API_BASE}/projects"))
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .query(&[("q", name), ("limit", "10")])
+            .send()
+            .await?;
+        if !resp.status().is_success() {
+            return Ok(None);
+        }
+        let parsed = resp.json::<HangarSearchResponse>().await?;
+        Ok(pick_search_match(&parsed.result, name))
+    }
+
+    async fn resolve_dependencies(
+        &self,
+        deps: &[TargetDependency],
+    ) -> Result<Vec<HangarPluginDependency>> {
+        let mut resolved = Vec::with_capacity(deps.len());
+        for dep in deps {
+            let name = dependency_name(dep).to_string();
+            let required = dep.dependency_type == "required";
+            let (project_id, external_url) = match classify_dependency(dep) {
+                DependencySource::External(url) => (None, Some(url)),
+                DependencySource::Hosted(id) => (Some(id), None),
+                DependencySource::NeedsLookup => match self.lookup_project_id(&name).await? {
+                    Some(id) => (Some(id), None),
+                    None => {
+                        return Err(CometError::Publish {
+                            target: "hangar".to_string(),
+                            reason: format!(
+                                "dependency '{name}' is not hosted on Hangar — add an external URL for it in the target settings"
+                            ),
+                        });
+                    }
+                },
+            };
+            resolved.push(HangarPluginDependency {
+                name,
+                required,
+                project_id,
+                external_url,
+            });
+        }
+        Ok(resolved)
+    }
 }
 
 #[derive(Deserialize)]
@@ -57,13 +105,72 @@ struct HangarAuthResponse {
     token: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
-struct HangarPluginDependency<'a> {
-    name: &'a str,
+struct HangarPluginDependency {
+    name: String,
     required: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
-    external_url: Option<&'a str>,
+    project_id: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    external_url: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum DependencySource {
+    External(String),
+    Hosted(u64),
+    NeedsLookup,
+}
+
+fn classify_dependency(dep: &TargetDependency) -> DependencySource {
+    if let Some(url) = dep
+        .external_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+    {
+        return DependencySource::External(url.to_string());
+    }
+    match dep.hangar_project_id {
+        Some(id) => DependencySource::Hosted(id),
+        None => DependencySource::NeedsLookup,
+    }
+}
+
+fn dependency_name(dep: &TargetDependency) -> &str {
+    dep.name
+        .as_deref()
+        .map(str::trim)
+        .filter(|n| !n.is_empty())
+        .unwrap_or(&dep.project_id)
+}
+
+#[derive(Deserialize)]
+struct HangarSearchResponse {
+    result: Vec<HangarSearchProject>,
+}
+
+#[derive(Deserialize)]
+struct HangarSearchProject {
+    id: u64,
+    name: String,
+    namespace: HangarSearchNamespace,
+}
+
+#[derive(Deserialize)]
+struct HangarSearchNamespace {
+    slug: String,
+}
+
+fn pick_search_match(results: &[HangarSearchProject], name: &str) -> Option<u64> {
+    let wanted = name.trim();
+    results
+        .iter()
+        .find(|p| {
+            p.name.eq_ignore_ascii_case(wanted) || p.namespace.slug.eq_ignore_ascii_case(wanted)
+        })
+        .map(|p| p.id)
 }
 
 #[derive(Deserialize)]
@@ -106,7 +213,7 @@ struct HangarVersionUpload<'a> {
     channel: &'a str,
     description: &'a str,
     platform_dependencies: HashMap<String, Vec<String>>,
-    plugin_dependencies: HashMap<String, Vec<HangarPluginDependency<'a>>>,
+    plugin_dependencies: HashMap<String, Vec<HangarPluginDependency>>,
     files: Vec<HangarFileMeta>,
 }
 
@@ -140,21 +247,13 @@ impl Publisher for HangarPublisher {
                 .collect()
         };
 
+        let resolved_deps = self.resolve_dependencies(&req.target.dependencies).await?;
+
         let mut platform_dependencies = HashMap::new();
         let mut plugin_dependencies = HashMap::new();
         for platform in &platforms {
             platform_dependencies.insert(platform.clone(), req.target.game_versions.clone());
-            let deps = req
-                .target
-                .dependencies
-                .iter()
-                .map(|dep| HangarPluginDependency {
-                    name: dep.name.as_deref().unwrap_or(&dep.project_id),
-                    required: dep.dependency_type == "required",
-                    external_url: dep.external_url.as_deref(),
-                })
-                .collect();
-            plugin_dependencies.insert(platform.clone(), deps);
+            plugin_dependencies.insert(platform.clone(), resolved_deps.clone());
         }
 
         let payload = HangarVersionUpload {
@@ -205,5 +304,97 @@ impl Publisher for HangarPublisher {
             version_id: req.version_number.clone(),
             url: created.url,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dep(name: &str, url: Option<&str>, id: Option<u64>) -> TargetDependency {
+        TargetDependency {
+            project_id: name.to_string(),
+            name: Some(name.to_string()),
+            dependency_type: "required".to_string(),
+            external_url: url.map(str::to_string),
+            hangar_project_id: id,
+        }
+    }
+
+    fn project(id: u64, name: &str, slug: &str) -> HangarSearchProject {
+        HangarSearchProject {
+            id,
+            name: name.to_string(),
+            namespace: HangarSearchNamespace {
+                slug: slug.to_string(),
+            },
+        }
+    }
+
+    #[test]
+    fn prefers_external_url_over_project_id() {
+        let d = dep(
+            "Vault",
+            Some(" https://www.spigotmc.org/resources/vault.34315/ "),
+            Some(9),
+        );
+        assert_eq!(
+            classify_dependency(&d),
+            DependencySource::External("https://www.spigotmc.org/resources/vault.34315/".into())
+        );
+    }
+
+    #[test]
+    fn uses_hosted_id_when_no_url() {
+        assert_eq!(
+            classify_dependency(&dep("ViaVersion", None, Some(31))),
+            DependencySource::Hosted(31)
+        );
+        assert_eq!(
+            classify_dependency(&dep("ViaVersion", Some("  "), Some(31))),
+            DependencySource::Hosted(31)
+        );
+    }
+
+    #[test]
+    fn needs_lookup_without_url_or_id() {
+        assert_eq!(
+            classify_dependency(&dep("ViaVersion", None, None)),
+            DependencySource::NeedsLookup
+        );
+    }
+
+    #[test]
+    fn picks_exact_name_or_slug_match() {
+        let results = vec![
+            project(112, "ViaRewind", "ViaRewind"),
+            project(31, "ViaVersion", "ViaVersion"),
+        ];
+        assert_eq!(pick_search_match(&results, "viaversion"), Some(31));
+        assert_eq!(pick_search_match(&results, "Vault"), None);
+    }
+
+    #[test]
+    fn serializes_hosted_and_external_dependencies() {
+        let hosted = HangarPluginDependency {
+            name: "ViaVersion".into(),
+            required: true,
+            project_id: Some(31),
+            external_url: None,
+        };
+        let external = HangarPluginDependency {
+            name: "Vault".into(),
+            required: false,
+            project_id: None,
+            external_url: Some("https://example.com".into()),
+        };
+        assert_eq!(
+            serde_json::to_string(&hosted).unwrap(),
+            r#"{"name":"ViaVersion","required":true,"projectId":31}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&external).unwrap(),
+            r#"{"name":"Vault","required":false,"externalUrl":"https://example.com"}"#
+        );
     }
 }

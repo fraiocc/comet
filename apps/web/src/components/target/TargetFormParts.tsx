@@ -261,6 +261,8 @@ interface TargetConfigPanelProps {
   dependencies: TargetDependency[];
   newDepId: string;
   onNewDepIdChange: (v: string) => void;
+  newDepUrl: string;
+  onNewDepUrlChange: (v: string) => void;
   newDepType: TargetDependency["dependencyType"];
   onNewDepTypeChange: (v: TargetDependency["dependencyType"]) => void;
   onAddManualDep: () => void;
@@ -287,6 +289,8 @@ export function TargetConfigPanel({
   dependencies,
   newDepId,
   onNewDepIdChange,
+  newDepUrl,
+  onNewDepUrlChange,
   newDepType,
   onNewDepTypeChange,
   onAddManualDep,
@@ -441,6 +445,14 @@ export function TargetConfigPanel({
                   <span className="rounded bg-[var(--bg)]/80 px-1.5 py-0.5 text-[11px] text-[#9cc4ff]">
                     {dep.dependencyType}
                   </span>
+                  {dep.externalUrl && (
+                    <span
+                      title={dep.externalUrl}
+                      className="rounded bg-[var(--bg)]/80 px-1.5 py-0.5 text-[11px] text-[var(--muted)]"
+                    >
+                      {t("depExternalBadge")}
+                    </span>
+                  )}
                   <button
                     type="button"
                     onClick={() => onRemoveDep(dep.projectId)}
@@ -495,6 +507,22 @@ export function TargetConfigPanel({
               {t("addDep")}
             </button>
           </div>
+
+          {kind === "hangar" && (
+            <input
+              type="url"
+              value={newDepUrl}
+              onChange={(e) => onNewDepUrlChange(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  onAddManualDep();
+                }
+              }}
+              placeholder={t("depUrlPlaceholder")}
+              className="h-10 w-full rounded-xl bg-[var(--surface)] px-3.5 text-sm text-white placeholder:text-[var(--subtle)] ring-1 ring-inset ring-white/[0.06] outline-none transition-colors focus:bg-[var(--surface-2)] focus:ring-2 focus:ring-[#1a6dff]/40"
+            />
+          )}
         </div>
 
         <div className="border-t border-white/[0.05] pt-4">

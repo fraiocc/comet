@@ -61,6 +61,7 @@ export function TargetEditModal({
   const [selectedLoaders, setSelectedLoaders] = useState<string[]>(target.loaders);
   const [dependencies, setDependencies] = useState<TargetDependency[]>(target.dependencies);
   const [newDepId, setNewDepId] = useState("");
+  const [newDepUrl, setNewDepUrl] = useState("");
   const [newDepType, setNewDepType] = useState<TargetDependency["dependencyType"]>("required");
   const [copyingDeps, setCopyingDeps] = useState(false);
   const [depsNotice, setDepsNotice] = useState<string | null>(null);
@@ -190,11 +191,26 @@ export function TargetEditModal({
   function handleAddManualDep() {
     const id = newDepId.trim();
     if (!id) return;
+    const url = kind === "hangar" ? newDepUrl.trim() : "";
+    if (url && !/^https?:\/\//i.test(url)) {
+      setError(t("depUrlInvalid"));
+      return;
+    }
+    setError(null);
     setDependencies((prev) => {
       const filtered = prev.filter((d) => d.projectId.toLowerCase() !== id.toLowerCase());
-      return [...filtered, { projectId: id, name: id, dependencyType: newDepType }];
+      return [
+        ...filtered,
+        {
+          projectId: id,
+          name: id,
+          dependencyType: newDepType,
+          ...(url ? { externalUrl: url } : {}),
+        },
+      ];
     });
     setNewDepId("");
+    setNewDepUrl("");
     setDepsNotice(null);
   }
 
@@ -372,6 +388,8 @@ export function TargetEditModal({
               dependencies={dependencies}
               newDepId={newDepId}
               onNewDepIdChange={setNewDepId}
+              newDepUrl={newDepUrl}
+              onNewDepUrlChange={setNewDepUrl}
               newDepType={newDepType}
               onNewDepTypeChange={setNewDepType}
               onAddManualDep={handleAddManualDep}

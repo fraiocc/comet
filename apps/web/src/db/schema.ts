@@ -49,6 +49,7 @@ export interface TargetDependency {
   name?: string;
   dependencyType: "required" | "optional" | "incompatible" | "embedded";
   externalUrl?: string | null;
+  hangarProjectId?: number | null;
 }
 
 export const targets = pgTable("targets", {
