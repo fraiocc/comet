@@ -93,6 +93,7 @@ export async function POST(
     loaders?: string[];
     dependencies?: TargetDependency[];
     loaderAssets?: LoaderAsset[];
+    platformVersions?: Record<string, string[]>;
     channel?: string | null;
     descriptionOverride?: string | null;
   } | null;
@@ -128,6 +129,7 @@ export async function POST(
       loaders: body.loaders ?? [],
       dependencies: body.dependencies ?? [],
       loaderAssets: body.loaderAssets ?? [],
+      platformVersions: body.platformVersions ?? {},
       channel: body.channel?.trim() || null,
       descriptionOverride: body.descriptionOverride?.trim() || null,
     })
@@ -140,6 +142,7 @@ export async function POST(
       loaders: targets.loaders,
       dependencies: targets.dependencies,
       loaderAssets: targets.loaderAssets,
+      platformVersions: targets.platformVersions,
       channel: targets.channel,
       descriptionOverride: targets.descriptionOverride,
     });

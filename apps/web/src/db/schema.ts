@@ -70,6 +70,10 @@ export const targets = pgTable("targets", {
   loaders: jsonb("loaders").$type<string[]>().notNull().default([]),
   dependencies: jsonb("dependencies").$type<TargetDependency[]>().notNull().default([]),
   loaderAssets: jsonb("loader_assets").$type<LoaderAsset[]>().notNull().default([]),
+  platformVersions: jsonb("platform_versions")
+    .$type<Record<string, string[]>>()
+    .notNull()
+    .default({}),
   channel: text("channel"),
   descriptionOverride: text("description_override"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

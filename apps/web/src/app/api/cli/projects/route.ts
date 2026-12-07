@@ -49,6 +49,7 @@ export async function GET(req: NextRequest) {
         loaders: t.loaders,
         dependencies: t.dependencies,
         loaderAssets: t.loaderAssets,
+        platformVersions: t.platformVersions,
         channel: t.channel,
         descriptionOverride: t.descriptionOverride,
       })),

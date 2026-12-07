@@ -16,6 +16,8 @@ export type TargetKindOption = "modrinth" | "hangar" | "curseforge";
 
 export interface MinecraftMeta {
   gameVersions: string[];
+  velocityVersions?: string[];
+  waterfallVersions?: string[];
   loaders: {
     plugins: string[];
     mods: string[];
@@ -259,6 +261,8 @@ interface TargetConfigPanelProps {
   onLoaderAssetsChange: (next: LoaderAsset[]) => void;
   selectedVersions: string[];
   onVersionsChange: (next: string[]) => void;
+  platformVersions: Record<string, string[]>;
+  onPlatformVersionsChange: (next: Record<string, string[]>) => void;
   channel: string;
   onChannelChange: (c: string) => void;
   dependencies: TargetDependency[];
@@ -289,6 +293,8 @@ export function TargetConfigPanel({
   onLoaderAssetsChange,
   selectedVersions,
   onVersionsChange,
+  platformVersions,
+  onPlatformVersionsChange,
   channel,
   onChannelChange,
   dependencies,
@@ -512,6 +518,83 @@ export function TargetConfigPanel({
             maxHeightClass="max-h-36"
           />
         </div>
+
+        {selectedLoaders.some((l) => l.toLowerCase() === "velocity") && (
+          <div>
+            <div className="mb-2.5 flex items-center justify-between gap-3">
+              <span className="text-sm font-medium text-[var(--muted)]">
+                {t("velocityVersions")}
+              </span>
+              <div className="flex items-center gap-3 text-xs text-[var(--muted)]">
+                <span>
+                  {t("selectedCount", { count: (platformVersions.velocity ?? []).length })}
+                </span>
+                {(platformVersions.velocity ?? []).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onPlatformVersionsChange({ ...platformVersions, velocity: [] })
+                    }
+                    className="hover:text-white cursor-pointer"
+                  >
+                    {t("clear")}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <MultiSelectPicker
+              options={meta?.velocityVersions ?? []}
+              selected={platformVersions.velocity ?? []}
+              onChange={(next) =>
+                onPlatformVersionsChange({ ...platformVersions, velocity: next })
+              }
+              searchable
+              searchPlaceholder={t("searchProxyVersions")}
+              maxHeightClass="max-h-32"
+            />
+          </div>
+        )}
+
+        {selectedLoaders.some((l) => {
+          const low = l.toLowerCase();
+          return low === "waterfall" || low === "bungeecord";
+        }) && (
+          <div>
+            <div className="mb-2.5 flex items-center justify-between gap-3">
+              <span className="text-sm font-medium text-[var(--muted)]">
+                {t("waterfallVersions")}
+              </span>
+              <div className="flex items-center gap-3 text-xs text-[var(--muted)]">
+                <span>
+                  {t("selectedCount", { count: (platformVersions.waterfall ?? []).length })}
+                </span>
+                {(platformVersions.waterfall ?? []).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onPlatformVersionsChange({ ...platformVersions, waterfall: [] })
+                    }
+                    className="hover:text-white cursor-pointer"
+                  >
+                    {t("clear")}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <MultiSelectPicker
+              options={meta?.waterfallVersions ?? []}
+              selected={platformVersions.waterfall ?? []}
+              onChange={(next) =>
+                onPlatformVersionsChange({ ...platformVersions, waterfall: next })
+              }
+              searchable
+              searchPlaceholder={t("searchProxyVersions")}
+              maxHeightClass="max-h-32"
+            />
+          </div>
+        )}
 
         {kind === "hangar" && (
           <div>

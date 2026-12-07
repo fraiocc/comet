@@ -52,6 +52,60 @@ const FALLBACK_MOD_LOADERS = [
   "rift",
 ];
 
+const FALLBACK_VELOCITY_VERSIONS = [
+  "4.3.1",
+  "4.3.0",
+  "4.2.1",
+  "4.2.0",
+  "4.1.1",
+  "4.1.0",
+  "4.0.0",
+  "3.5",
+  "3.4",
+  "3.3",
+  "3.2",
+  "3.1",
+  "3.0",
+  "1.1",
+  "1.0",
+];
+
+const FALLBACK_WATERFALL_VERSIONS = [
+  "1.21",
+  "1.20",
+  "1.19",
+  "1.18",
+  "1.17",
+  "1.16",
+  "1.15",
+  "1.14",
+  "1.13",
+  "1.12",
+  "1.11",
+];
+
+interface PaperFillProject {
+  versions?: Record<string, string[]>;
+}
+
+function normalizeProxyVersions(raw: PaperFillProject, fallback: string[]): string[] {
+  const groups = Object.values(raw.versions ?? {});
+  const flat = groups
+    .flat()
+    .map((v) => v.replace(/-SNAPSHOT$/i, "").trim())
+    .filter((v) => /^\d+\.\d+(\.\d+)?$/.test(v));
+  const merged = Array.from(new Set([...flat, ...fallback]));
+  return merged.sort((a, b) => {
+    const pa = a.split(".").map((n) => Number.parseInt(n, 10));
+    const pb = b.split(".").map((n) => Number.parseInt(n, 10));
+    for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+      const diff = (pb[i] ?? 0) - (pa[i] ?? 0);
+      if (diff !== 0) return diff;
+    }
+    return 0;
+  });
+}
+
 function isAtLeast120(version: string): boolean {
   const parts = version.split(".").map((n) => Number.parseInt(n, 10));
   if (parts.length < 2 || Number.isNaN(parts[0]) || Number.isNaN(parts[1])) {
@@ -63,7 +117,7 @@ function isAtLeast120(version: string): boolean {
 
 export async function GET() {
   try {
-    const [versionsResp, loadersResp] = await Promise.all([
+    const [versionsResp, loadersResp, velocityResp, waterfallResp] = await Promise.all([
       fetch("https://api.modrinth.com/v2/tag/game_version", {
         headers: { "User-Agent": WEB_USER_AGENT },
         next: { revalidate: 3600 },
@@ -72,6 +126,14 @@ export async function GET() {
         headers: { "User-Agent": WEB_USER_AGENT },
         next: { revalidate: 3600 },
       }),
+      fetch("https://fill.papermc.io/v3/projects/velocity", {
+        headers: { "User-Agent": WEB_USER_AGENT },
+        next: { revalidate: 3600 },
+      }).catch(() => null),
+      fetch("https://fill.papermc.io/v3/projects/waterfall", {
+        headers: { "User-Agent": WEB_USER_AGENT },
+        next: { revalidate: 3600 },
+      }).catch(() => null),
     ]);
 
     let gameVersions = FALLBACK_VERSIONS;
@@ -105,8 +167,26 @@ export async function GET() {
       if (mods.length > 0) modLoaders = mods;
     }
 
+    let velocityVersions = FALLBACK_VELOCITY_VERSIONS;
+    if (velocityResp?.ok) {
+      const data = (await velocityResp.json().catch(() => null)) as PaperFillProject | null;
+      if (data) {
+        velocityVersions = normalizeProxyVersions(data, FALLBACK_VELOCITY_VERSIONS);
+      }
+    }
+
+    let waterfallVersions = FALLBACK_WATERFALL_VERSIONS;
+    if (waterfallResp?.ok) {
+      const data = (await waterfallResp.json().catch(() => null)) as PaperFillProject | null;
+      if (data) {
+        waterfallVersions = normalizeProxyVersions(data, FALLBACK_WATERFALL_VERSIONS);
+      }
+    }
+
     return NextResponse.json({
       gameVersions,
+      velocityVersions,
+      waterfallVersions,
       loaders: {
         plugins: pluginLoaders,
         mods: modLoaders,
@@ -115,6 +195,8 @@ export async function GET() {
   } catch {
     return NextResponse.json({
       gameVersions: FALLBACK_VERSIONS,
+      velocityVersions: FALLBACK_VELOCITY_VERSIONS,
+      waterfallVersions: FALLBACK_WATERFALL_VERSIONS,
       loaders: {
         plugins: FALLBACK_PLUGIN_LOADERS,
         mods: FALLBACK_MOD_LOADERS,

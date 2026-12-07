@@ -58,6 +58,9 @@ export function TargetEditModal({
 
   const [externalProjectId, setExternalProjectId] = useState(target.externalProjectId);
   const [selectedVersions, setSelectedVersions] = useState<string[]>(target.gameVersions);
+  const [platformVersions, setPlatformVersions] = useState<Record<string, string[]>>(
+    target.platformVersions ?? {},
+  );
   const [selectedLoaders, setSelectedLoaders] = useState<string[]>(target.loaders);
   const [loaderAssets, setLoaderAssets] = useState<LoaderAsset[]>(target.loaderAssets ?? []);
   const [dependencies, setDependencies] = useState<TargetDependency[]>(target.dependencies);
@@ -273,6 +276,7 @@ export function TargetEditModal({
           loaders: selectedLoaders,
           dependencies,
           loaderAssets,
+          platformVersions,
           channel: kind === "hangar" ? channel : null,
           descriptionOverride: descriptionOverride || null,
         }),
@@ -387,6 +391,8 @@ export function TargetEditModal({
               onLoaderAssetsChange={setLoaderAssets}
               selectedVersions={selectedVersions}
               onVersionsChange={setSelectedVersions}
+              platformVersions={platformVersions}
+              onPlatformVersionsChange={setPlatformVersions}
               channel={channel}
               onChannelChange={setChannel}
               dependencies={dependencies}

@@ -37,6 +37,7 @@ export interface TargetSummary {
   loaders: string[];
   dependencies: TargetDependency[];
   loaderAssets: LoaderAsset[];
+  platformVersions: Record<string, string[]>;
   channel: string | null;
   descriptionOverride: string | null;
 }
@@ -557,6 +558,38 @@ export function ProjectDetailClient({
                           </span>
                         ))}
                       </div>
+
+                      {(target.platformVersions?.velocity?.length ?? 0) > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="mr-1 text-xs font-medium text-[var(--subtle)]">
+                            {t("velocityVersions")}
+                          </span>
+                          {target.platformVersions.velocity.map((ver) => (
+                            <span
+                              key={ver}
+                              className="rounded-md bg-[var(--surface)] px-2 py-0.5 font-mono text-xs text-[var(--text)]"
+                            >
+                              {ver}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {(target.platformVersions?.waterfall?.length ?? 0) > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="mr-1 text-xs font-medium text-[var(--subtle)]">
+                            {t("waterfallVersions")}
+                          </span>
+                          {target.platformVersions.waterfall.map((ver) => (
+                            <span
+                              key={ver}
+                              className="rounded-md bg-[var(--surface)] px-2 py-0.5 font-mono text-xs text-[var(--text)]"
+                            >
+                              {ver}
+                            </span>
+                          ))}
+                        </div>
+                      )}
 
                       {target.loaderAssets.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5">

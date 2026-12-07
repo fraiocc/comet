@@ -50,6 +50,7 @@ export function TargetCreateModal({
 
   const [externalProjectId, setExternalProjectId] = useState("");
   const [selectedVersions, setSelectedVersions] = useState<string[]>([]);
+  const [platformVersions, setPlatformVersions] = useState<Record<string, string[]>>({});
   const [selectedLoaders, setSelectedLoaders] = useState<string[]>(["paper"]);
   const [loaderAssets, setLoaderAssets] = useState<LoaderAsset[]>([]);
   const [dependencies, setDependencies] = useState<TargetDependency[]>([]);
@@ -279,6 +280,7 @@ export function TargetCreateModal({
           loaders: selectedLoaders,
           dependencies,
           loaderAssets,
+          platformVersions,
           channel: kind === "hangar" ? channel : null,
           descriptionOverride: descriptionOverride || null,
         }),
@@ -413,6 +415,8 @@ export function TargetCreateModal({
                 onLoaderAssetsChange={setLoaderAssets}
                 selectedVersions={selectedVersions}
                 onVersionsChange={setSelectedVersions}
+                platformVersions={platformVersions}
+                onPlatformVersionsChange={setPlatformVersions}
                 channel={channel}
                 onChannelChange={setChannel}
                 dependencies={dependencies}
