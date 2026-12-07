@@ -11,6 +11,34 @@ export default async function ChangelogPage() {
 
   const releases: ChangelogRelease[] = [
     {
+      id: "web-0-4-6",
+      product: "web",
+      version: t("w10Version"),
+      date: t("w10Date"),
+      month: t("w10Month"),
+      year: t("w10Year"),
+      title: t("w10Title"),
+      summary: t("w10Summary"),
+      features: [
+        { title: t("w10Feat1Title"), desc: t("w10Feat1Desc") },
+        { title: t("w10Feat2Title"), desc: t("w10Feat2Desc") },
+      ],
+    },
+    {
+      id: "cli-0-5-3",
+      product: "cli",
+      version: t("c10Version"),
+      date: t("c10Date"),
+      month: t("c10Month"),
+      year: t("c10Year"),
+      title: t("c10Title"),
+      summary: t("c10Summary"),
+      features: [
+        { title: t("c10Feat1Title"), desc: t("c10Feat1Desc") },
+        { title: t("c10Feat2Title"), desc: t("c10Feat2Desc") },
+      ],
+    },
+    {
       id: "web-0-4-5",
       product: "web",
       version: t("w9Version"),
