@@ -217,11 +217,41 @@ struct HangarVersionUpload<'a> {
     files: Vec<HangarFileMeta>,
 }
 
+fn versions_for_platform(
+    platform: &str,
+    default_versions: &[String],
+    platform_versions: &HashMap<String, Vec<String>>,
+) -> Vec<String> {
+    let key = platform.to_lowercase();
+    if let Some(found) = platform_versions
+        .iter()
+        .find(|(k, v)| k.eq_ignore_ascii_case(&key) && !v.is_empty())
+        .map(|(_, v)| v.clone())
+    {
+        return found;
+    }
+    if key == "waterfall"
+        && let Some(bungee) = platform_versions
+            .iter()
+            .find(|(k, v)| k.eq_ignore_ascii_case("bungeecord") && !v.is_empty())
+            .map(|(_, v)| v.clone())
+    {
+        return bungee;
+    }
+    default_versions.to_vec()
+}
+
 fn platforms_for(loaders: &[String]) -> Vec<String> {
     if loaders.is_empty() {
         return vec!["PAPER".to_string()];
     }
-    loaders.iter().map(|l| l.to_uppercase()).collect()
+    loaders
+        .iter()
+        .map(|l| match l.to_lowercase().as_str() {
+            "bungeecord" | "waterfall" => "WATERFALL".to_string(),
+            other => other.to_uppercase(),
+        })
+        .collect()
 }
 
 fn union_platforms(groups: &[Vec<String>]) -> Vec<String> {
@@ -237,6 +267,36 @@ fn union_platforms(groups: &[Vec<String>]) -> Vec<String> {
 #[derive(Serialize)]
 struct HangarFileMeta {
     platforms: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct HangarExistingVersion {
+    #[serde(default)]
+    downloads: HashMap<String, serde_json::Value>,
+}
+
+impl HangarPublisher {
+    async fn fetch_existing_platforms(
+        &self,
+        slug: &str,
+        version: &str,
+        jwt: &str,
+    ) -> Option<Vec<String>> {
+        let url = format!("{HANGAR_API_BASE}/projects/{slug}/versions/{version}");
+        let resp = self
+            .http
+            .get(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .header(AUTHORIZATION, format!("HangarAuth {jwt}"))
+            .send()
+            .await
+            .ok()?;
+        if !resp.status().is_success() {
+            return None;
+        }
+        let parsed = resp.json::<HangarExistingVersion>().await.ok()?;
+        Some(parsed.downloads.keys().map(|k| k.to_uppercase()).collect())
+    }
 }
 
 #[derive(Deserialize)]
@@ -268,13 +328,53 @@ impl Publisher for HangarPublisher {
             .collect();
         let platforms = union_platforms(&file_platforms);
 
+        if let Some(existing) = self
+            .fetch_existing_platforms(&req.target.external_project_id, &req.version_number, &jwt)
+            .await
+        {
+            let missing: Vec<&String> = platforms
+                .iter()
+                .filter(|p| !existing.iter().any(|e| e.eq_ignore_ascii_case(p)))
+                .collect();
+            if missing.is_empty() {
+                return Ok(PublishResult {
+                    target: TargetKind::Hangar,
+                    version_id: req.version_number.clone(),
+                    url: Some(format!(
+                        "https://hangar.papermc.io/{}/versions/{}",
+                        req.target.external_project_id, req.version_number
+                    )),
+                });
+            }
+            let missing_list = missing.into_iter().cloned().collect::<Vec<_>>().join(", ");
+            return Err(CometError::Publish {
+                target: "hangar".to_string(),
+                reason: format!(
+                    "version {} already exists on Hangar (has: {}; missing: {missing_list}) — Hangar API does not allow adding platforms to an existing version",
+                    req.version_number,
+                    existing.join(", ")
+                ),
+            });
+        }
+
         let resolved_deps = self.resolve_dependencies(&req.target.dependencies).await?;
 
+        let has_paper = platforms.iter().any(|p| p == "PAPER");
         let mut platform_dependencies = HashMap::new();
         let mut plugin_dependencies = HashMap::new();
         for platform in &platforms {
-            platform_dependencies.insert(platform.clone(), req.target.game_versions.clone());
-            plugin_dependencies.insert(platform.clone(), resolved_deps.clone());
+            let versions = versions_for_platform(
+                platform,
+                &req.target.game_versions,
+                &req.target.platform_versions,
+            );
+            platform_dependencies.insert(platform.clone(), versions);
+            let deps = if has_paper && platform != "PAPER" {
+                Vec::new()
+            } else {
+                resolved_deps.clone()
+            };
+            plugin_dependencies.insert(platform.clone(), deps);
         }
 
         let payload = HangarVersionUpload {
@@ -402,8 +502,36 @@ mod tests {
     fn maps_loaders_to_platforms_with_paper_default() {
         assert_eq!(platforms_for(&[]), vec!["PAPER"]);
         assert_eq!(
-            platforms_for(&["paper".to_string(), "velocity".to_string()]),
-            vec!["PAPER", "VELOCITY"]
+            platforms_for(&[
+                "paper".to_string(),
+                "velocity".to_string(),
+                "bungeecord".to_string()
+            ]),
+            vec!["PAPER", "VELOCITY", "WATERFALL"]
+        );
+    }
+
+    #[test]
+    fn resolves_platform_specific_versions_for_velocity_and_waterfall() {
+        let defaults = vec!["1.21.11".to_string(), "26.3".to_string()];
+        let mut pv = HashMap::new();
+        pv.insert(
+            "velocity".to_string(),
+            vec!["4.3.1".to_string(), "3.4".to_string()],
+        );
+        pv.insert(
+            "bungeecord".to_string(),
+            vec!["1.21".to_string(), "1.20".to_string()],
+        );
+
+        assert_eq!(versions_for_platform("PAPER", &defaults, &pv), defaults);
+        assert_eq!(
+            versions_for_platform("VELOCITY", &defaults, &pv),
+            vec!["4.3.1", "3.4"]
+        );
+        assert_eq!(
+            versions_for_platform("WATERFALL", &defaults, &pv),
+            vec!["1.21", "1.20"]
         );
     }
 

@@ -510,6 +510,7 @@ mod tests {
                     loaders: ls.iter().map(|l| l.to_string()).collect(),
                 })
                 .collect(),
+            platform_versions: std::collections::HashMap::new(),
             channel: None,
             description_override: None,
         }

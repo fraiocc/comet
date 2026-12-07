@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use async_trait::async_trait;
 use reqwest::header::{AUTHORIZATION, USER_AGENT};
 use reqwest::multipart::{Form, Part};
@@ -20,6 +22,22 @@ impl Default for ModrinthPublisher {
     }
 }
 
+#[derive(Deserialize)]
+struct ModrinthExistingVersion {
+    id: String,
+    version_number: String,
+    #[serde(default)]
+    loaders: Vec<String>,
+}
+
+fn filter_missing_loaders(wanted: &[String], existing: &HashSet<String>) -> Vec<String> {
+    wanted
+        .iter()
+        .filter(|l| !existing.contains(&l.to_lowercase()))
+        .cloned()
+        .collect()
+}
+
 impl ModrinthPublisher {
     pub fn new() -> Self {
         Self {
@@ -27,10 +45,50 @@ impl ModrinthPublisher {
         }
     }
 
+    async fn fetch_existing_loaders(
+        &self,
+        project_id: &str,
+        token: &str,
+        version_number: &str,
+    ) -> (HashSet<String>, Option<String>) {
+        let url = format!("{MODRINTH_API_BASE}/project/{project_id}/version");
+        let Ok(resp) = self
+            .http
+            .get(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .header(AUTHORIZATION, token)
+            .send()
+            .await
+        else {
+            return (HashSet::new(), None);
+        };
+        if !resp.status().is_success() {
+            return (HashSet::new(), None);
+        }
+        let Ok(versions) = resp.json::<Vec<ModrinthExistingVersion>>().await else {
+            return (HashSet::new(), None);
+        };
+
+        let mut loaders = HashSet::new();
+        let mut first_id = None;
+        for ver in versions {
+            if ver.version_number == version_number {
+                if first_id.is_none() {
+                    first_id = Some(ver.id);
+                }
+                for l in ver.loaders {
+                    loaders.insert(l.to_lowercase());
+                }
+            }
+        }
+        (loaders, first_id)
+    }
+
     async fn publish_file(
         &self,
         req: &PublishRequest,
         file: &PublishFile,
+        loaders: &[String],
     ) -> Result<PublishResult> {
         let dependencies = req
             .target
@@ -46,12 +104,6 @@ impl ModrinthPublisher {
             &req.release.tag_name
         } else {
             &req.release.name
-        };
-
-        let loaders = if file.loaders.is_empty() {
-            &req.target.loaders
-        } else {
-            &file.loaders
         };
 
         let payload = ModrinthVersionPayload {
@@ -157,11 +209,35 @@ impl Publisher for ModrinthPublisher {
     }
 
     async fn publish(&self, req: &PublishRequest) -> Result<PublishResult> {
+        let (existing_loaders, existing_version_id) = self
+            .fetch_existing_loaders(
+                &req.target.external_project_id,
+                &req.target.token,
+                &req.version_number,
+            )
+            .await;
+
         let mut first: Option<PublishResult> = None;
         let multi = req.files.len() > 1;
 
         for file in &req.files {
-            match self.publish_file(req, file).await {
+            let wanted = if file.loaders.is_empty() {
+                &req.target.loaders
+            } else {
+                &file.loaders
+            };
+            let missing = filter_missing_loaders(wanted, &existing_loaders);
+            if !wanted.is_empty() && missing.is_empty() {
+                tracing::info!(
+                    file = %file.name,
+                    version = %req.version_number,
+                    "skipping already-published Modrinth loaders"
+                );
+                continue;
+            }
+            let effective_loaders = if missing.is_empty() { wanted } else { &missing };
+
+            match self.publish_file(req, file, effective_loaders).await {
                 Ok(result) => {
                     if first.is_none() {
                         first = Some(result);
@@ -177,9 +253,46 @@ impl Publisher for ModrinthPublisher {
             }
         }
 
-        first.ok_or_else(|| CometError::Publish {
+        if let Some(result) = first {
+            return Ok(result);
+        }
+
+        if let Some(id) = existing_version_id {
+            let url = format!(
+                "https://modrinth.com/project/{}/version/{id}",
+                req.target.external_project_id
+            );
+            return Ok(PublishResult {
+                target: TargetKind::Modrinth,
+                version_id: id,
+                url: Some(url),
+            });
+        }
+
+        Err(CometError::Publish {
             target: "modrinth".to_string(),
             reason: "no files to upload".to_string(),
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn filters_out_already_published_loaders() {
+        let existing: HashSet<String> = ["paper", "folia", "purpur"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let paper_file = vec!["paper".into(), "folia".into(), "purpur".into()];
+        let velocity_file = vec!["velocity".into()];
+
+        assert!(filter_missing_loaders(&paper_file, &existing).is_empty());
+        assert_eq!(
+            filter_missing_loaders(&velocity_file, &existing),
+            vec!["velocity"]
+        );
     }
 }

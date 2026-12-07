@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -83,6 +85,8 @@ pub struct TargetConfig {
     pub dependencies: Vec<TargetDependency>,
     #[serde(default)]
     pub loader_assets: Vec<LoaderAsset>,
+    #[serde(default)]
+    pub platform_versions: HashMap<String, Vec<String>>,
     pub channel: Option<String>,
     pub description_override: Option<String>,
 }
