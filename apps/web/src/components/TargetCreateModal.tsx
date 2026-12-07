@@ -18,7 +18,7 @@ import {
 } from "@/components/target/TargetFormParts";
 import type { TargetSummary } from "@/components/ProjectDetailClient";
 import type { ProviderProjectOption } from "@/app/api/providers/projects/route";
-import type { TargetDependency } from "@/db/schema";
+import type { LoaderAsset, TargetDependency } from "@/db/schema";
 
 interface TargetCreateModalProps {
   open: boolean;
@@ -51,6 +51,7 @@ export function TargetCreateModal({
   const [externalProjectId, setExternalProjectId] = useState("");
   const [selectedVersions, setSelectedVersions] = useState<string[]>([]);
   const [selectedLoaders, setSelectedLoaders] = useState<string[]>(["paper"]);
+  const [loaderAssets, setLoaderAssets] = useState<LoaderAsset[]>([]);
   const [dependencies, setDependencies] = useState<TargetDependency[]>([]);
   const [newDepId, setNewDepId] = useState("");
   const [newDepUrl, setNewDepUrl] = useState("");
@@ -277,6 +278,7 @@ export function TargetCreateModal({
           gameVersions: selectedVersions,
           loaders: selectedLoaders,
           dependencies,
+          loaderAssets,
           channel: kind === "hangar" ? channel : null,
           descriptionOverride: descriptionOverride || null,
         }),
@@ -407,6 +409,8 @@ export function TargetCreateModal({
                 onLoaderGroupChange={setLoaderGroup}
                 selectedLoaders={selectedLoaders}
                 onLoadersChange={setSelectedLoaders}
+                loaderAssets={loaderAssets}
+                onLoaderAssetsChange={setLoaderAssets}
                 selectedVersions={selectedVersions}
                 onVersionsChange={setSelectedVersions}
                 channel={channel}

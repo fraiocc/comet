@@ -48,6 +48,7 @@ export async function GET(req: NextRequest) {
         gameVersions: t.gameVersions,
         loaders: t.loaders,
         dependencies: t.dependencies,
+        loaderAssets: t.loaderAssets,
         channel: t.channel,
         descriptionOverride: t.descriptionOverride,
       })),

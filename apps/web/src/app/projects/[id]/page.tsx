@@ -45,6 +45,7 @@ export default async function ProjectDetailPage({
         gameVersions: targets.gameVersions,
         loaders: targets.loaders,
         dependencies: targets.dependencies,
+        loaderAssets: targets.loaderAssets,
         channel: targets.channel,
         descriptionOverride: targets.descriptionOverride,
       })
@@ -75,6 +76,7 @@ export default async function ProjectDetailPage({
       gameVersions: t.gameVersions,
       loaders: t.loaders,
       dependencies: t.dependencies,
+      loaderAssets: t.loaderAssets,
       channel: t.channel,
       descriptionOverride: t.descriptionOverride,
     }));

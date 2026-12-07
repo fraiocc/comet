@@ -52,6 +52,11 @@ export interface TargetDependency {
   hangarProjectId?: number | null;
 }
 
+export interface LoaderAsset {
+  pattern: string;
+  loaders: string[];
+}
+
 export const targets = pgTable("targets", {
   id: uuid("id").defaultRandom().primaryKey(),
   projectId: uuid("project_id")
@@ -64,6 +69,7 @@ export const targets = pgTable("targets", {
   gameVersions: jsonb("game_versions").$type<string[]>().notNull().default([]),
   loaders: jsonb("loaders").$type<string[]>().notNull().default([]),
   dependencies: jsonb("dependencies").$type<TargetDependency[]>().notNull().default([]),
+  loaderAssets: jsonb("loader_assets").$type<LoaderAsset[]>().notNull().default([]),
   channel: text("channel"),
   descriptionOverride: text("description_override"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { useState } from "react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/Button";
@@ -9,7 +10,7 @@ import { FieldLabel, Input } from "@/components/ui/Field";
 import { CheckIcon, PlusIcon } from "@/components/ui/Icons";
 import { MultiSelectPicker } from "@/components/ui/MultiSelectPicker";
 import type { ProviderProjectOption } from "@/app/api/providers/projects/route";
-import type { TargetDependency } from "@/db/schema";
+import type { LoaderAsset, TargetDependency } from "@/db/schema";
 
 export type TargetKindOption = "modrinth" | "hangar" | "curseforge";
 
@@ -254,6 +255,8 @@ interface TargetConfigPanelProps {
   onLoaderGroupChange: (g: "plugins" | "mods") => void;
   selectedLoaders: string[];
   onLoadersChange: (next: string[]) => void;
+  loaderAssets: LoaderAsset[];
+  onLoaderAssetsChange: (next: LoaderAsset[]) => void;
   selectedVersions: string[];
   onVersionsChange: (next: string[]) => void;
   channel: string;
@@ -282,6 +285,8 @@ export function TargetConfigPanel({
   onLoaderGroupChange,
   selectedLoaders,
   onLoadersChange,
+  loaderAssets,
+  onLoaderAssetsChange,
   selectedVersions,
   onVersionsChange,
   channel,
@@ -303,6 +308,35 @@ export function TargetConfigPanel({
   onDescriptionOverrideChange,
 }: TargetConfigPanelProps) {
   const t = useTranslations("project");
+  const [newAssetPattern, setNewAssetPattern] = useState("");
+  const [newAssetLoaders, setNewAssetLoaders] = useState<string[]>([]);
+
+  function toggleNewAssetLoader(loader: string) {
+    setNewAssetLoaders((prev) =>
+      prev.includes(loader) ? prev.filter((item) => item !== loader) : [...prev, loader],
+    );
+  }
+
+  function handleAddLoaderAsset() {
+    const pattern = newAssetPattern.trim();
+    const validLoaders = newAssetLoaders.filter((l) => selectedLoaders.includes(l));
+    if (!pattern || validLoaders.length === 0) return;
+
+    const cleaned = loaderAssets
+      .map((entry) => ({
+        ...entry,
+        loaders: entry.loaders.filter((l) => !validLoaders.includes(l)),
+      }))
+      .filter((entry) => entry.loaders.length > 0);
+
+    onLoaderAssetsChange([...cleaned, { pattern, loaders: validLoaders }]);
+    setNewAssetPattern("");
+    setNewAssetLoaders([]);
+  }
+
+  function handleRemoveLoaderAsset(index: number) {
+    onLoaderAssetsChange(loaderAssets.filter((_, i) => i !== index));
+  }
 
   const loaderOptions =
     kind === "hangar"
@@ -363,6 +397,93 @@ export function TargetConfigPanel({
             formatLabel={formatLoaderName}
             maxHeightClass="max-h-32"
           />
+
+          {selectedLoaders.length > 0 && (
+            <div className="mt-4 space-y-2.5 border-t border-white/[0.05] pt-3.5">
+              <div>
+                <span className="text-xs font-medium text-[var(--muted)]">
+                  {t("loaderAssetsTitle")}
+                </span>
+                <p className="mt-0.5 text-[11px] leading-relaxed text-[var(--subtle)]">
+                  {t("loaderAssetsHint")}
+                </p>
+              </div>
+
+              {loaderAssets.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {loaderAssets.map((entry, idx) => (
+                    <span
+                      key={`${entry.pattern}-${idx}`}
+                      className="inline-flex items-center gap-2 rounded-lg bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-white ring-1 ring-inset ring-white/[0.06]"
+                    >
+                      <span className="font-mono text-[#9cc4ff]">{entry.pattern}</span>
+                      <span className="text-[11px] text-[var(--muted)]">
+                        &rarr; {entry.loaders.map(formatLoaderName).join(", ")}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveLoaderAsset(idx)}
+                        className="ml-0.5 flex h-4 w-4 items-center justify-center rounded text-[var(--muted)] transition-colors hover:bg-rose-500/15 hover:text-[#fda4af] cursor-pointer"
+                        aria-label="Remove split JAR rule"
+                      >
+                        &times;
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-1.5">
+                  {selectedLoaders.map((loader) => {
+                    const active = newAssetLoaders.includes(loader);
+                    return (
+                      <button
+                        key={loader}
+                        type="button"
+                        onClick={() => toggleNewAssetLoader(loader)}
+                        className={`rounded-lg px-2.5 py-1 text-xs font-medium transition-colors cursor-pointer ${
+                          active
+                            ? "bg-[#1a6dff] text-white"
+                            : "bg-[var(--surface)] text-[var(--muted)] ring-1 ring-inset ring-white/[0.06] hover:text-white"
+                        }`}
+                      >
+                        {formatLoaderName(loader)}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <input
+                    type="text"
+                    value={newAssetPattern}
+                    onChange={(e) => setNewAssetPattern(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddLoaderAsset();
+                      }
+                    }}
+                    placeholder={t("loaderAssetPatternPlaceholder")}
+                    className="h-9 min-w-0 flex-1 rounded-xl bg-[var(--surface)] px-3 font-mono text-xs text-white placeholder:text-[var(--subtle)] ring-1 ring-inset ring-white/[0.06] outline-none transition-colors focus:bg-[var(--surface-2)] focus:ring-2 focus:ring-[#1a6dff]/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddLoaderAsset}
+                    disabled={
+                      !newAssetPattern.trim() ||
+                      !newAssetLoaders.some((l) => selectedLoaders.includes(l))
+                    }
+                    className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--surface-2)] px-3.5 text-xs font-medium text-white ring-1 ring-inset ring-white/[0.06] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-40 cursor-pointer"
+                  >
+                    <PlusIcon className="h-3.5 w-3.5" />
+                    {t("addLoaderAsset")}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         <div>

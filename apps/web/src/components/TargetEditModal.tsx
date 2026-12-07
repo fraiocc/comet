@@ -16,7 +16,7 @@ import {
 } from "@/components/target/TargetFormParts";
 import type { TargetSummary } from "@/components/ProjectDetailClient";
 import type { ProviderProjectOption } from "@/app/api/providers/projects/route";
-import type { TargetDependency } from "@/db/schema";
+import type { LoaderAsset, TargetDependency } from "@/db/schema";
 
 interface TargetEditModalProps {
   open: boolean;
@@ -59,6 +59,7 @@ export function TargetEditModal({
   const [externalProjectId, setExternalProjectId] = useState(target.externalProjectId);
   const [selectedVersions, setSelectedVersions] = useState<string[]>(target.gameVersions);
   const [selectedLoaders, setSelectedLoaders] = useState<string[]>(target.loaders);
+  const [loaderAssets, setLoaderAssets] = useState<LoaderAsset[]>(target.loaderAssets ?? []);
   const [dependencies, setDependencies] = useState<TargetDependency[]>(target.dependencies);
   const [newDepId, setNewDepId] = useState("");
   const [newDepUrl, setNewDepUrl] = useState("");
@@ -271,6 +272,7 @@ export function TargetEditModal({
           gameVersions: selectedVersions,
           loaders: selectedLoaders,
           dependencies,
+          loaderAssets,
           channel: kind === "hangar" ? channel : null,
           descriptionOverride: descriptionOverride || null,
         }),
@@ -381,6 +383,8 @@ export function TargetEditModal({
               onLoaderGroupChange={setLoaderGroup}
               selectedLoaders={selectedLoaders}
               onLoadersChange={setSelectedLoaders}
+              loaderAssets={loaderAssets}
+              onLoaderAssetsChange={setLoaderAssets}
               selectedVersions={selectedVersions}
               onVersionsChange={setSelectedVersions}
               channel={channel}

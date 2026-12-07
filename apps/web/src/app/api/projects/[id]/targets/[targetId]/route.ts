@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 
 import { db } from "@/db";
-import { projects, targets, type TargetDependency } from "@/db/schema";
+import { projects, targets, type LoaderAsset, type TargetDependency } from "@/db/schema";
 import { getSessionUser } from "@/lib/auth";
 import { encryptSecret } from "@/lib/crypto";
 import { isUuid } from "@/lib/validation";
@@ -37,6 +37,7 @@ export async function PATCH(
     gameVersions?: string[];
     loaders?: string[];
     dependencies?: TargetDependency[];
+    loaderAssets?: LoaderAsset[];
     channel?: string | null;
     descriptionOverride?: string | null;
   };
@@ -55,6 +56,7 @@ export async function PATCH(
   if (Array.isArray(body.gameVersions)) updateFields.gameVersions = body.gameVersions;
   if (Array.isArray(body.loaders)) updateFields.loaders = body.loaders;
   if (Array.isArray(body.dependencies)) updateFields.dependencies = body.dependencies;
+  if (Array.isArray(body.loaderAssets)) updateFields.loaderAssets = body.loaderAssets;
   if (body.channel !== undefined) updateFields.channel = body.channel?.trim() || null;
   if (body.descriptionOverride !== undefined) {
     updateFields.descriptionOverride = body.descriptionOverride?.trim() || null;
@@ -72,6 +74,7 @@ export async function PATCH(
       gameVersions: targets.gameVersions,
       loaders: targets.loaders,
       dependencies: targets.dependencies,
+      loaderAssets: targets.loaderAssets,
       channel: targets.channel,
       descriptionOverride: targets.descriptionOverride,
     });

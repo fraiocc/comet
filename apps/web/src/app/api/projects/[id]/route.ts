@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 
 import { db } from "@/db";
-import { projects, targets, type TargetDependency } from "@/db/schema";
+import { projects, targets, type LoaderAsset, type TargetDependency } from "@/db/schema";
 import { getSessionUser } from "@/lib/auth";
 import { encryptSecret } from "@/lib/crypto";
 import { isValidDiscordWebhookUrl } from "@/lib/discord";
@@ -92,6 +92,7 @@ export async function POST(
     gameVersions?: string[];
     loaders?: string[];
     dependencies?: TargetDependency[];
+    loaderAssets?: LoaderAsset[];
     channel?: string | null;
     descriptionOverride?: string | null;
   } | null;
@@ -126,6 +127,7 @@ export async function POST(
       gameVersions: body.gameVersions ?? [],
       loaders: body.loaders ?? [],
       dependencies: body.dependencies ?? [],
+      loaderAssets: body.loaderAssets ?? [],
       channel: body.channel?.trim() || null,
       descriptionOverride: body.descriptionOverride?.trim() || null,
     })
@@ -137,6 +139,7 @@ export async function POST(
       gameVersions: targets.gameVersions,
       loaders: targets.loaders,
       dependencies: targets.dependencies,
+      loaderAssets: targets.loaderAssets,
       channel: targets.channel,
       descriptionOverride: targets.descriptionOverride,
     });

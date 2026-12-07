@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/Icons";
 import { Modal } from "@/components/ui/Modal";
 import { Surface } from "@/components/ui/Surface";
-import type { PublishResultItem, TargetDependency } from "@/db/schema";
+import type { LoaderAsset, PublishResultItem, TargetDependency } from "@/db/schema";
 import type { BadgeStyle } from "@/lib/badge";
 import { formatBytes } from "@/lib/format";
 import type { GitHubReleaseSummary } from "@/lib/github";
@@ -36,6 +36,7 @@ export interface TargetSummary {
   gameVersions: string[];
   loaders: string[];
   dependencies: TargetDependency[];
+  loaderAssets: LoaderAsset[];
   channel: string | null;
   descriptionOverride: string | null;
 }
@@ -556,6 +557,25 @@ export function ProjectDetailClient({
                           </span>
                         ))}
                       </div>
+
+                      {target.loaderAssets.length > 0 && (
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="mr-1 text-xs font-medium text-[var(--subtle)]">
+                            {t("splitJarsLabel")}
+                          </span>
+                          {target.loaderAssets.map((item, idx) => (
+                            <span
+                              key={`${item.pattern}-${idx}`}
+                              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--surface)] px-2 py-0.5 text-xs text-white"
+                            >
+                              <span className="font-mono text-[#9cc4ff]">{item.pattern}</span>
+                              <span className="text-[11px] text-[var(--muted)]">
+                                &rarr; {item.loaders.join(", ")}
+                              </span>
+                            </span>
+                          ))}
+                        </div>
+                      )}
 
                       {target.dependencies.length > 0 && (
                         <div className="flex flex-wrap items-center gap-1.5">
