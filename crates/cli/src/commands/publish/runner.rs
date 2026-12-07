@@ -1,8 +1,6 @@
-use std::sync::Arc;
-
 use anyhow::Result;
 use comet_core::{
-    CometClient, ProjectConfig, PublishRequest, PublishResult, PublishResultItem,
+    CometClient, ProjectConfig, PublishFile, PublishRequest, PublishResult, PublishResultItem,
     PublisherRegistry, RecordHistoryRequest, ReleaseInfo, RetryPolicy, TargetConfig, TargetKind,
     VersionType, retry_async,
 };
@@ -12,17 +10,21 @@ use tokio::task::JoinSet;
 
 use crate::ui;
 
+pub struct TargetPlan {
+    pub target: TargetConfig,
+    pub files: Vec<PublishFile>,
+}
+
 pub struct ExecutionContext<'a> {
     pub client: &'a CometClient,
     pub theme: &'a ColorfulTheme,
     pub project: &'a ProjectConfig,
     pub release: &'a ReleaseInfo,
     pub asset_name: &'a str,
-    pub asset_bytes: &'a [u8],
     pub version_number: &'a str,
     pub version_type: VersionType,
     pub base_changelog: &'a str,
-    pub targets: Vec<TargetConfig>,
+    pub targets: Vec<TargetPlan>,
     pub non_interactive: bool,
     pub sequential: bool,
     pub json_output: bool,
@@ -54,10 +56,8 @@ async fn execute_parallel(ctx: ExecutionContext<'_>) -> Result<ExecutionOutcome>
         Some(ui::spinner("Uploading release artifacts concurrently..."))
     };
 
-    let shared_bytes = Arc::new(ctx.asset_bytes.to_vec());
     let repo_full_name = ctx.project.repo_full_name.clone();
     let release = ctx.release.clone();
-    let asset_name = ctx.asset_name.to_string();
     let version_number = ctx.version_number.to_string();
     let version_type = ctx.version_type;
     let base_changelog = ctx.base_changelog.to_string();
@@ -69,11 +69,10 @@ async fn execute_parallel(ctx: ExecutionContext<'_>) -> Result<ExecutionOutcome>
         comet_core::Result<PublishResult>,
     )> = JoinSet::new();
 
-    for (idx, target) in ctx.targets.into_iter().enumerate() {
-        let bytes = Arc::clone(&shared_bytes);
+    for (idx, plan) in ctx.targets.into_iter().enumerate() {
+        let TargetPlan { target, files } = plan;
         let repo = repo_full_name.clone();
         let rel = release.clone();
-        let name = asset_name.clone();
         let ver = version_number.clone();
         let base_log = base_changelog.clone();
 
@@ -86,8 +85,7 @@ async fn execute_parallel(ctx: ExecutionContext<'_>) -> Result<ExecutionOutcome>
             let req = PublishRequest {
                 repo_full_name: repo,
                 release: rel,
-                asset_name: name,
-                asset_bytes: (*bytes).clone(),
+                files,
                 version_number: ver,
                 version_type,
                 changelog,
@@ -227,7 +225,8 @@ async fn execute_sequential(ctx: ExecutionContext<'_>) -> Result<ExecutionOutcom
     let mut failed = 0usize;
     let mut history_results: Vec<PublishResultItem> = Vec::with_capacity(total);
 
-    for (idx, target) in ctx.targets.into_iter().enumerate() {
+    for (idx, plan) in ctx.targets.into_iter().enumerate() {
+        let TargetPlan { target, files } = plan;
         let publisher = registry.get(target.kind)?;
         let changelog = target
             .description_override
@@ -238,8 +237,7 @@ async fn execute_sequential(ctx: ExecutionContext<'_>) -> Result<ExecutionOutcom
         let req = PublishRequest {
             repo_full_name: ctx.project.repo_full_name.clone(),
             release: ctx.release.clone(),
-            asset_name: ctx.asset_name.to_string(),
-            asset_bytes: ctx.asset_bytes.to_vec(),
+            files,
             version_number: ctx.version_number.to_string(),
             version_type: ctx.version_type,
             changelog,

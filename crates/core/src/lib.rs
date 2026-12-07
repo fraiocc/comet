@@ -15,8 +15,8 @@ pub use config::CliConfig;
 pub use error::{CometError, Result};
 pub use github::GitHubClient;
 pub use models::{
-    ProjectConfig, PublishRequest, PublishResult, PublishResultItem, RecordHistoryRequest,
-    ReleaseAsset, ReleaseInfo, TargetConfig, TargetKind, VersionType,
+    LoaderAsset, ProjectConfig, PublishFile, PublishRequest, PublishResult, PublishResultItem,
+    RecordHistoryRequest, ReleaseAsset, ReleaseInfo, TargetConfig, TargetKind, VersionType,
 };
 pub use providers::{
     CurseForgePublisher, HangarPublisher, ModrinthPublisher, Publisher, PublisherRegistry,

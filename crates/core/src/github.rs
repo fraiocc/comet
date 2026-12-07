@@ -2,7 +2,7 @@ use reqwest::header::{ACCEPT, AUTHORIZATION, USER_AGENT};
 use serde::Deserialize;
 
 use crate::error::{CometError, Result};
-use crate::models::{ReleaseAsset, ReleaseInfo};
+use crate::models::{ReleaseAsset, ReleaseInfo, TargetConfig};
 
 const GITHUB_API_BASE: &str = "https://api.github.com";
 
@@ -263,27 +263,124 @@ impl GitHubClient {
 }
 
 pub fn match_asset<'a>(release: &'a ReleaseInfo, pattern: &str) -> Result<&'a ReleaseAsset> {
-    let trimmed = pattern.trim();
-    let matched = release.assets.iter().find(|asset| {
-        if trimmed.is_empty() || trimmed == "*" {
-            return true;
-        }
-        if let Some(suffix) = trimmed.strip_prefix('*') {
-            return asset.name.ends_with(suffix);
-        }
-        if let Some(prefix) = trimmed.strip_suffix('*') {
-            return asset.name.starts_with(prefix);
-        }
-        asset.name == trimmed
-    });
+    match_asset_excluding(release, pattern, &[])
+}
 
-    matched.ok_or_else(|| CometError::AssetNotFound {
-        tag: release.tag_name.clone(),
-    })
+pub fn match_asset_excluding<'a>(
+    release: &'a ReleaseInfo,
+    pattern: &str,
+    exclude: &[String],
+) -> Result<&'a ReleaseAsset> {
+    release
+        .assets
+        .iter()
+        .find(|asset| {
+            glob_match(pattern, &asset.name)
+                && !exclude
+                    .iter()
+                    .any(|ex| !ex.trim().is_empty() && glob_match(ex, &asset.name))
+        })
+        .ok_or_else(|| CometError::AssetNotFound {
+            tag: release.tag_name.clone(),
+        })
+}
+
+pub fn glob_match(pattern: &str, name: &str) -> bool {
+    let pat = pattern.trim().to_lowercase();
+    let text = name.to_lowercase();
+    if pat.is_empty() || pat == "*" {
+        return true;
+    }
+
+    let parts: Vec<&str> = pat.split('*').collect();
+    if parts.len() == 1 {
+        return text == pat;
+    }
+
+    let first = parts[0];
+    let last = parts[parts.len() - 1];
+    if !text.starts_with(first) {
+        return false;
+    }
+
+    let mut pos = first.len();
+    for mid in &parts[1..parts.len() - 1] {
+        if mid.is_empty() {
+            continue;
+        }
+        match text[pos..].find(mid) {
+            Some(idx) => pos += idx + mid.len(),
+            None => return false,
+        }
+    }
+
+    text.len() >= pos + last.len() && text[pos..].ends_with(last)
 }
 
 pub fn normalize_version(tag: &str) -> String {
     tag.strip_prefix('v').unwrap_or(tag).to_string()
+}
+
+#[derive(Debug, Clone)]
+pub struct PlannedAsset {
+    pub asset: ReleaseAsset,
+    pub loaders: Vec<String>,
+}
+
+pub fn plan_assets(
+    target: &TargetConfig,
+    release: &ReleaseInfo,
+    main: &ReleaseAsset,
+) -> Result<Vec<PlannedAsset>> {
+    let mut claimed: Vec<String> = Vec::new();
+    let mut extras = Vec::new();
+
+    for entry in &target.loader_assets {
+        let loaders: Vec<String> = target
+            .loaders
+            .iter()
+            .filter(|l| {
+                entry.loaders.iter().any(|e| e.eq_ignore_ascii_case(l))
+                    && !claimed.iter().any(|c| c.eq_ignore_ascii_case(l))
+            })
+            .cloned()
+            .collect();
+        if loaders.is_empty() {
+            continue;
+        }
+
+        let asset = match_asset(release, &entry.pattern)
+            .map_err(|_| CometError::Publish {
+                target: target.kind.to_string(),
+                reason: format!(
+                    "no asset in release {} matches '{}' (loaders: {})",
+                    release.tag_name,
+                    entry.pattern,
+                    loaders.join(", ")
+                ),
+            })?
+            .clone();
+
+        claimed.extend(loaders.iter().cloned());
+        extras.push(PlannedAsset { asset, loaders });
+    }
+
+    let main_loaders: Vec<String> = target
+        .loaders
+        .iter()
+        .filter(|l| !claimed.iter().any(|c| c.eq_ignore_ascii_case(l)))
+        .cloned()
+        .collect();
+
+    let mut planned = Vec::with_capacity(extras.len() + 1);
+    if !main_loaders.is_empty() || extras.is_empty() {
+        planned.push(PlannedAsset {
+            asset: main.clone(),
+            loaders: main_loaders,
+        });
+    }
+    planned.extend(extras);
+    Ok(planned)
 }
 
 pub fn format_bytes(bytes: u64) -> String {
@@ -354,6 +451,25 @@ mod tests {
     }
 
     #[test]
+    fn matches_wildcards_in_the_middle() {
+        assert!(glob_match(
+            "my-plugin-*-velocity.jar",
+            "my-plugin-1.2.0-velocity.jar"
+        ));
+        assert!(glob_match("*velocity*.jar", "MyPlugin-Velocity-1.0.jar"));
+        assert!(!glob_match("*velocity*.jar", "my-plugin-1.2.0.jar"));
+        assert!(!glob_match("a*a", "a"));
+        assert!(glob_match("a*a", "aa"));
+    }
+
+    #[test]
+    fn excludes_override_patterns_from_main_match() {
+        let release = split_release();
+        let picked = match_asset_excluding(&release, "*.jar", &["*velocity*".to_string()]).unwrap();
+        assert_eq!(picked.name, "my-plugin-1.2.0.jar");
+    }
+
+    #[test]
     fn strips_v_prefix() {
         assert_eq!(normalize_version("v1.2.0"), "1.2.0");
         assert_eq!(normalize_version("1.2.0"), "1.2.0");
@@ -364,5 +480,88 @@ mod tests {
         assert_eq!(format_bytes(512), "512 B");
         assert_eq!(format_bytes(2048), "2.0 KB");
         assert_eq!(format_bytes(1024 * 1024 * 3), "3.00 MB");
+    }
+
+    fn split_release() -> ReleaseInfo {
+        let mut release = sample_release();
+        release.assets.push(ReleaseAsset {
+            id: 3,
+            name: "my-plugin-velocity-1.2.0.jar".to_string(),
+            size: 2048,
+            browser_download_url: "https://example.com/velocity.jar".to_string(),
+        });
+        release
+    }
+
+    fn target_with(loaders: &[&str], assets: Vec<(&str, &[&str])>) -> TargetConfig {
+        TargetConfig {
+            id: String::new(),
+            kind: crate::models::TargetKind::Hangar,
+            enabled: true,
+            external_project_id: "owner/plugin".to_string(),
+            token: String::new(),
+            game_versions: vec![],
+            loaders: loaders.iter().map(|l| l.to_string()).collect(),
+            dependencies: vec![],
+            loader_assets: assets
+                .into_iter()
+                .map(|(pattern, ls)| crate::models::LoaderAsset {
+                    pattern: pattern.to_string(),
+                    loaders: ls.iter().map(|l| l.to_string()).collect(),
+                })
+                .collect(),
+            channel: None,
+            description_override: None,
+        }
+    }
+
+    #[test]
+    fn plans_single_main_asset_without_overrides() {
+        let release = split_release();
+        let main = match_asset(&release, "my-plugin-1*.jar").unwrap().clone();
+        let target = target_with(&["paper", "velocity"], vec![]);
+
+        let planned = plan_assets(&target, &release, &main).unwrap();
+        assert_eq!(planned.len(), 1);
+        assert_eq!(planned[0].asset.name, "my-plugin-1.2.0.jar");
+        assert_eq!(planned[0].loaders, vec!["paper", "velocity"]);
+    }
+
+    #[test]
+    fn splits_velocity_jar_from_main_jar() {
+        let release = split_release();
+        let main = match_asset(&release, "my-plugin-1*.jar").unwrap().clone();
+        let target = target_with(
+            &["paper", "velocity"],
+            vec![("my-plugin-velocity-*", &["VELOCITY"])],
+        );
+
+        let planned = plan_assets(&target, &release, &main).unwrap();
+        assert_eq!(planned.len(), 2);
+        assert_eq!(planned[0].asset.name, "my-plugin-1.2.0.jar");
+        assert_eq!(planned[0].loaders, vec!["paper"]);
+        assert_eq!(planned[1].asset.name, "my-plugin-velocity-1.2.0.jar");
+        assert_eq!(planned[1].loaders, vec!["velocity"]);
+    }
+
+    #[test]
+    fn skips_main_asset_when_all_loaders_are_overridden() {
+        let release = split_release();
+        let main = match_asset(&release, "my-plugin-1*.jar").unwrap().clone();
+        let target = target_with(&["velocity"], vec![("my-plugin-velocity-*", &["velocity"])]);
+
+        let planned = plan_assets(&target, &release, &main).unwrap();
+        assert_eq!(planned.len(), 1);
+        assert_eq!(planned[0].asset.name, "my-plugin-velocity-1.2.0.jar");
+    }
+
+    #[test]
+    fn errors_when_override_pattern_matches_nothing() {
+        let release = split_release();
+        let main = match_asset(&release, "my-plugin-1*.jar").unwrap().clone();
+        let target = target_with(&["paper", "velocity"], vec![("*-folia-*", &["velocity"])]);
+
+        let err = plan_assets(&target, &release, &main).unwrap_err();
+        assert!(matches!(err, CometError::Publish { .. }));
     }
 }

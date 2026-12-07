@@ -63,6 +63,13 @@ pub struct TargetDependency {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct LoaderAsset {
+    pub pattern: String,
+    pub loaders: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TargetConfig {
     #[serde(default)]
     pub id: String,
@@ -74,6 +81,8 @@ pub struct TargetConfig {
     pub loaders: Vec<String>,
     #[serde(default)]
     pub dependencies: Vec<TargetDependency>,
+    #[serde(default)]
+    pub loader_assets: Vec<LoaderAsset>,
     pub channel: Option<String>,
     pub description_override: Option<String>,
 }
@@ -98,11 +107,17 @@ pub struct ReleaseAsset {
 }
 
 #[derive(Debug, Clone)]
+pub struct PublishFile {
+    pub name: String,
+    pub bytes: Vec<u8>,
+    pub loaders: Vec<String>,
+}
+
+#[derive(Debug, Clone)]
 pub struct PublishRequest {
     pub repo_full_name: String,
     pub release: ReleaseInfo,
-    pub asset_name: String,
-    pub asset_bytes: Vec<u8>,
+    pub files: Vec<PublishFile>,
     pub version_number: String,
     pub version_type: VersionType,
     pub changelog: String,

@@ -2,17 +2,26 @@ mod plan;
 mod prompts;
 mod runner;
 
+use std::collections::{BTreeMap, HashMap};
+
 use anyhow::{Context, Result, bail};
-use comet_core::github::{format_bytes, match_asset, normalize_version};
-use comet_core::inspect::{check_loader_compatibility, inspect_jar_bytes};
+use comet_core::github::{
+    PlannedAsset, format_bytes, glob_match, match_asset, match_asset_excluding, normalize_version,
+    plan_assets,
+};
+use comet_core::inspect::{
+    ArtifactMetadata, check_loader_compatibility, inspect_jar_bytes, sha256_hex,
+};
 use comet_core::{
-    CliConfig, CometClient, GitHubClient, PublishResultItem, ReleaseAsset, ReleaseInfo,
-    TargetConfig, VersionType,
+    CliConfig, CometClient, GitHubClient, PublishFile, PublishResultItem, ReleaseAsset,
+    ReleaseInfo, TargetConfig, VersionType,
 };
 use serde::Serialize;
 
 use crate::cli::PublishArgs;
 use crate::ui;
+
+type TargetAssets = Vec<(TargetConfig, Vec<PlannedAsset>)>;
 
 #[derive(Serialize)]
 struct PublishJsonReport {
@@ -78,58 +87,12 @@ pub async fn run(args: PublishArgs) -> Result<()> {
         .or(workspace.github_token);
     let gh = GitHubClient::new(gh_token);
 
-    let (release, asset, local_bytes, commit_changelog) = if let Some(file_path) = &args.file {
-        let bytes = std::fs::read(file_path)
-            .with_context(|| format!("failed to read local artifact {}", file_path.display()))?;
-        let file_name = file_path
-            .file_name()
-            .and_then(|n| n.to_str())
-            .unwrap_or("artifact.jar")
-            .to_string();
-        let meta = inspect_jar_bytes(&file_name, &bytes)?;
-        let tag = args
-            .tag
-            .clone()
-            .or_else(|| {
-                meta.version
-                    .as_ref()
-                    .map(|v| format!("v{}", normalize_version(v)))
-            })
-            .ok_or_else(|| {
-                anyhow::anyhow!("could not detect version from artifact; pass --tag <VERSION>")
-            })?;
+    let override_patterns: Vec<String> = selected_targets
+        .iter()
+        .flat_map(|t| t.loader_assets.iter().map(|a| a.pattern.clone()))
+        .collect();
 
-        let synthetic_asset = ReleaseAsset {
-            id: 0,
-            name: file_name.clone(),
-            size: bytes.len() as u64,
-            browser_download_url: file_path.display().to_string(),
-        };
-        let synthetic_release = ReleaseInfo {
-            tag_name: tag.clone(),
-            name: tag.clone(),
-            body: String::new(),
-            prerelease: tag.contains('-'),
-            draft: false,
-            html_url: format!("https://github.com/{}", project.repo_full_name),
-            assets: vec![synthetic_asset.clone()],
-        };
-
-        if !quiet {
-            ui::print_step(&format!("Using local artifact {}", file_path.display()));
-            ui::print_substep_ok(&format!(
-                "{}  ·  {} ({})",
-                synthetic_release.tag_name,
-                synthetic_asset.name,
-                format_bytes(synthetic_asset.size)
-            ));
-            ui::print_substep_info(&format!("SHA-256  {}", meta.sha256));
-            warn_loader_mismatches(&meta, &selected_targets);
-            println!();
-        }
-
-        (synthetic_release, synthetic_asset, Some(bytes), None)
-    } else {
+    let (release, main_asset, local_pool, commit_changelog) = if args.file.is_empty() {
         if !quiet {
             ui::print_step(&format!("Resolving release for {}", project.repo_full_name));
         }
@@ -152,22 +115,96 @@ pub async fn run(args: PublishArgs) -> Result<()> {
             bar.finish_and_clear();
         }
 
-        let asset = match_asset(&release, &project.asset_pattern)
-            .with_context(|| format!("asset pattern '{}'", project.asset_pattern))?
-            .clone();
+        let main_asset =
+            match match_asset_excluding(&release, &project.asset_pattern, &override_patterns) {
+                Ok(asset) => asset.clone(),
+                Err(_) => match_asset(&release, &project.asset_pattern)
+                    .with_context(|| format!("asset pattern '{}'", project.asset_pattern))?
+                    .clone(),
+            };
 
         if !quiet {
             ui::print_substep_ok(&format!(
                 "{}  ·  {} ({})",
                 release.tag_name,
-                asset.name,
-                format_bytes(asset.size)
+                main_asset.name,
+                format_bytes(main_asset.size)
             ));
             println!();
         }
 
-        (release, asset, None, commit_changelog)
+        (release, main_asset, None, commit_changelog)
+    } else {
+        let mut pool: HashMap<String, Vec<u8>> = HashMap::new();
+        let mut assets: Vec<ReleaseAsset> = Vec::new();
+        for (idx, path) in args.file.iter().enumerate() {
+            let bytes = std::fs::read(path)
+                .with_context(|| format!("failed to read local artifact {}", path.display()))?;
+            let name = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .unwrap_or("artifact.jar")
+                .to_string();
+            assets.push(ReleaseAsset {
+                id: idx as u64,
+                name: name.clone(),
+                size: bytes.len() as u64,
+                browser_download_url: path.display().to_string(),
+            });
+            pool.insert(name, bytes);
+        }
+
+        let main_asset = assets
+            .iter()
+            .find(|a| !override_patterns.iter().any(|p| glob_match(p, &a.name)))
+            .unwrap_or(&assets[0])
+            .clone();
+        let meta = inspect_jar_bytes(&main_asset.name, &pool[&main_asset.name])?;
+        let tag = args
+            .tag
+            .clone()
+            .or_else(|| {
+                meta.version
+                    .as_ref()
+                    .map(|v| format!("v{}", normalize_version(v)))
+            })
+            .ok_or_else(|| {
+                anyhow::anyhow!("could not detect version from artifact; pass --tag <VERSION>")
+            })?;
+
+        let synthetic_release = ReleaseInfo {
+            tag_name: tag.clone(),
+            name: tag.clone(),
+            body: String::new(),
+            prerelease: tag.contains('-'),
+            draft: false,
+            html_url: format!("https://github.com/{}", project.repo_full_name),
+            assets,
+        };
+
+        if !quiet {
+            ui::print_step("Using local artifacts");
+            for asset in &synthetic_release.assets {
+                ui::print_substep_ok(&format!(
+                    "{}  ·  {} ({})",
+                    synthetic_release.tag_name,
+                    asset.name,
+                    format_bytes(asset.size)
+                ));
+            }
+            println!();
+        }
+
+        (synthetic_release, main_asset, Some(pool), None)
     };
+
+    let plans: TargetAssets = selected_targets
+        .into_iter()
+        .map(|target| {
+            let planned = plan_assets(&target, &release, &main_asset)?;
+            Ok((target, planned))
+        })
+        .collect::<comet_core::Result<_>>()?;
 
     let auto_changelog = if args.auto_changelog {
         let from = crate::git::latest_tag();
@@ -179,45 +216,47 @@ pub async fn run(args: PublishArgs) -> Result<()> {
         None
     };
 
-    let (changelog_source, base_changelog) = if let Some(generated) = auto_changelog {
-        ("auto-git", generated)
-    } else {
-        prompts::select_changelog(
+    let (changelog_source, base_changelog) = match auto_changelog {
+        Some(generated) => ("auto-git", generated),
+        None => prompts::select_changelog(
             &theme,
             non_interactive,
             commit_changelog.as_deref(),
             &release.body,
             project.default_changelog.as_deref(),
-        )?
+        )?,
     };
 
     if !quiet {
         plan::print_release_plan(
             project,
             &release,
-            &asset,
+            &main_asset,
             changelog_source,
             &base_changelog,
-            &selected_targets,
+            &plans,
             args.dry_run,
         );
     }
 
     if args.dry_run {
         if args.json {
-            let sha256 = local_bytes.as_deref().map(comet_core::inspect::sha256_hex);
+            let sha256 = local_pool
+                .as_ref()
+                .and_then(|pool| pool.get(&main_asset.name))
+                .map(|bytes| sha256_hex(bytes));
             let report = PublishJsonReport {
                 repo: project.repo_full_name.clone(),
                 tag: release.tag_name.clone(),
-                asset: asset.name.clone(),
+                asset: main_asset.name.clone(),
                 sha256,
                 dry_run: true,
-                total: selected_targets.len(),
+                total: plans.len(),
                 succeeded: 0,
                 failed: 0,
-                results: selected_targets
+                results: plans
                     .iter()
-                    .map(|t| PublishResultItem {
+                    .map(|(t, _)| PublishResultItem {
                         kind: t.kind.to_string(),
                         external_project_id: t.external_project_id.clone(),
                         status: "planned".to_string(),
@@ -238,11 +277,22 @@ pub async fn run(args: PublishArgs) -> Result<()> {
         return Ok(());
     }
 
-    let asset_bytes = if let Some(bytes) = local_bytes {
-        bytes
-    } else {
+    let mut needed: BTreeMap<String, ReleaseAsset> = BTreeMap::new();
+    for (_, planned) in &plans {
+        for item in planned {
+            needed
+                .entry(item.asset.name.clone())
+                .or_insert_with(|| item.asset.clone());
+        }
+    }
+
+    let mut pool = local_pool.unwrap_or_default();
+    for (name, asset) in &needed {
+        if pool.contains_key(name) {
+            continue;
+        }
         if !quiet {
-            ui::print_step(&format!("Downloading {}", asset.name));
+            ui::print_step(&format!("Downloading {name}"));
         }
         let dl_bar = if quiet {
             None
@@ -250,7 +300,7 @@ pub async fn run(args: PublishArgs) -> Result<()> {
             Some(ui::progress_bar(asset.size, "Fetching artifact"))
         };
         let bytes = gh
-            .download_asset_with_progress(&project.repo_full_name, &asset, |done, total| {
+            .download_asset_with_progress(&project.repo_full_name, asset, |done, total| {
                 if let Some(bar) = &dl_bar {
                     if total > 0 && bar.length() != Some(total) {
                         bar.set_length(total);
@@ -264,16 +314,34 @@ pub async fn run(args: PublishArgs) -> Result<()> {
         }
         if !quiet {
             ui::print_substep_ok(&format!("Downloaded {}", format_bytes(bytes.len() as u64)));
-            if let Ok(meta) = inspect_jar_bytes(&asset.name, &bytes) {
-                ui::print_substep_info(&format!("SHA-256  {}", meta.sha256));
-                warn_loader_mismatches(&meta, &selected_targets);
-            }
-            println!();
         }
-        bytes
-    };
+        pool.insert(name.clone(), bytes);
+    }
 
-    let sha256 = comet_core::inspect::sha256_hex(&asset_bytes);
+    let sha256 = pool.get(&main_asset.name).map(|b| sha256_hex(b));
+    if !quiet {
+        if let Some(digest) = &sha256 {
+            ui::print_substep_info(&format!("SHA-256  {digest}"));
+        }
+        warn_loader_mismatches(&pool, &plans);
+        println!();
+    }
+
+    let target_plans: Vec<runner::TargetPlan> = plans
+        .into_iter()
+        .map(|(target, planned)| runner::TargetPlan {
+            target,
+            files: planned
+                .into_iter()
+                .map(|item| PublishFile {
+                    bytes: pool.get(&item.asset.name).cloned().unwrap_or_default(),
+                    name: item.asset.name,
+                    loaders: item.loaders,
+                })
+                .collect(),
+        })
+        .collect();
+
     let version_number = normalize_version(&release.tag_name);
     let version_type = if release.prerelease {
         VersionType::Beta
@@ -286,12 +354,11 @@ pub async fn run(args: PublishArgs) -> Result<()> {
         theme: &theme,
         project,
         release: &release,
-        asset_name: &asset.name,
-        asset_bytes: &asset_bytes,
+        asset_name: &main_asset.name,
         version_number: &version_number,
         version_type,
         base_changelog: &base_changelog,
-        targets: selected_targets,
+        targets: target_plans,
         non_interactive,
         sequential: args.sequential,
         json_output: args.json,
@@ -302,8 +369,8 @@ pub async fn run(args: PublishArgs) -> Result<()> {
         let report = PublishJsonReport {
             repo: project.repo_full_name.clone(),
             tag: release.tag_name.clone(),
-            asset: asset.name.clone(),
-            sha256: Some(sha256),
+            asset: main_asset.name.clone(),
+            sha256,
             dry_run: false,
             total: outcome.total,
             succeeded: outcome.succeeded,
@@ -333,13 +400,24 @@ pub async fn run(args: PublishArgs) -> Result<()> {
     Ok(())
 }
 
-fn warn_loader_mismatches(meta: &comet_core::inspect::ArtifactMetadata, targets: &[TargetConfig]) {
-    for target in targets {
-        if let Some(warning) = check_loader_compatibility(meta, &target.loaders) {
-            ui::print_substep_warn(&format!(
-                "{} ({}): {warning}",
-                target.kind, target.external_project_id
-            ));
+fn warn_loader_mismatches(pool: &HashMap<String, Vec<u8>>, plans: &TargetAssets) {
+    let mut metas: HashMap<&str, Option<ArtifactMetadata>> = HashMap::new();
+    for (target, planned) in plans {
+        for item in planned {
+            let name = item.asset.name.as_str();
+            let meta = metas.entry(name).or_insert_with(|| {
+                pool.get(name)
+                    .and_then(|bytes| inspect_jar_bytes(name, bytes).ok())
+            });
+            let Some(meta) = meta else {
+                continue;
+            };
+            if let Some(warning) = check_loader_compatibility(meta, &item.loaders) {
+                ui::print_substep_warn(&format!(
+                    "{} ({}) · {name}: {warning}",
+                    target.kind, target.external_project_id
+                ));
+            }
         }
     }
 }

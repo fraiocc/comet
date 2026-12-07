@@ -217,6 +217,23 @@ struct HangarVersionUpload<'a> {
     files: Vec<HangarFileMeta>,
 }
 
+fn platforms_for(loaders: &[String]) -> Vec<String> {
+    if loaders.is_empty() {
+        return vec!["PAPER".to_string()];
+    }
+    loaders.iter().map(|l| l.to_uppercase()).collect()
+}
+
+fn union_platforms(groups: &[Vec<String>]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for platform in groups.iter().flatten() {
+        if !out.contains(platform) {
+            out.push(platform.clone());
+        }
+    }
+    out
+}
+
 #[derive(Serialize)]
 struct HangarFileMeta {
     platforms: Vec<String>,
@@ -237,15 +254,19 @@ impl Publisher for HangarPublisher {
         let jwt = self.exchange_jwt(&req.target.token).await?;
         let channel = req.target.channel.as_deref().unwrap_or("Release");
 
-        let platforms: Vec<String> = if req.target.loaders.is_empty() {
-            vec!["PAPER".to_string()]
-        } else {
-            req.target
-                .loaders
-                .iter()
-                .map(|l| l.to_uppercase())
-                .collect()
-        };
+        let file_platforms: Vec<Vec<String>> = req
+            .files
+            .iter()
+            .map(|file| {
+                let loaders = if file.loaders.is_empty() {
+                    &req.target.loaders
+                } else {
+                    &file.loaders
+                };
+                platforms_for(loaders)
+            })
+            .collect();
+        let platforms = union_platforms(&file_platforms);
 
         let resolved_deps = self.resolve_dependencies(&req.target.dependencies).await?;
 
@@ -262,18 +283,21 @@ impl Publisher for HangarPublisher {
             description: &req.changelog,
             platform_dependencies,
             plugin_dependencies,
-            files: vec![HangarFileMeta { platforms }],
+            files: file_platforms
+                .into_iter()
+                .map(|platforms| HangarFileMeta { platforms })
+                .collect(),
         };
 
         let meta_part =
             Part::text(serde_json::to_string(&payload)?).mime_str("application/json")?;
-        let file_part = Part::bytes(req.asset_bytes.clone())
-            .file_name(req.asset_name.clone())
-            .mime_str("application/java-archive")?;
-
-        let form = Form::new()
-            .part("versionUpload", meta_part)
-            .part("files", file_part);
+        let mut form = Form::new().part("versionUpload", meta_part);
+        for file in &req.files {
+            let file_part = Part::bytes(file.bytes.clone())
+                .file_name(file.name.clone())
+                .mime_str("application/java-archive")?;
+            form = form.part("files", file_part);
+        }
 
         let endpoint = format!(
             "{HANGAR_API_BASE}/projects/{}/upload",
@@ -372,6 +396,24 @@ mod tests {
         ];
         assert_eq!(pick_search_match(&results, "viaversion"), Some(31));
         assert_eq!(pick_search_match(&results, "Vault"), None);
+    }
+
+    #[test]
+    fn maps_loaders_to_platforms_with_paper_default() {
+        assert_eq!(platforms_for(&[]), vec!["PAPER"]);
+        assert_eq!(
+            platforms_for(&["paper".to_string(), "velocity".to_string()]),
+            vec!["PAPER", "VELOCITY"]
+        );
+    }
+
+    #[test]
+    fn unions_platforms_across_files_without_duplicates() {
+        let groups = vec![
+            vec!["PAPER".to_string(), "FOLIA".to_string()],
+            vec!["VELOCITY".to_string(), "PAPER".to_string()],
+        ];
+        assert_eq!(union_platforms(&groups), vec!["PAPER", "FOLIA", "VELOCITY"]);
     }
 
     #[test]

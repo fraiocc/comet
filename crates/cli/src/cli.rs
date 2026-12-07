@@ -68,9 +68,9 @@ pub struct PublishArgs {
     /// Specific release tag to publish (defaults to latest release)
     #[arg(short, long)]
     pub tag: Option<String>,
-    /// Publish a local artifact file directly instead of downloading from GitHub
+    /// Publish local artifact file(s) instead of downloading from GitHub (repeat for split jars)
     #[arg(short, long)]
-    pub file: Option<PathBuf>,
+    pub file: Vec<PathBuf>,
     /// Preview publish targets without uploading
     #[arg(long)]
     pub dry_run: bool,

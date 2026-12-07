@@ -7,7 +7,7 @@ use reqwest::multipart::{Form, Part};
 use serde::{Deserialize, Serialize};
 
 use crate::error::{CometError, Result};
-use crate::models::{PublishRequest, PublishResult, TargetKind};
+use crate::models::{PublishFile, PublishRequest, PublishResult, TargetKind};
 use crate::providers::Publisher;
 
 const CURSEFORGE_API_BASE: &str = "https://minecraft.curseforge.com/api";
@@ -194,21 +194,60 @@ impl Publisher for CurseForgePublisher {
         );
         let catalog = catalog_res?;
         let valid_types = allowed_type_ids(&types_res.unwrap_or_default());
-        let game_version_ids = resolve_version_ids(
-            &catalog,
-            &valid_types,
-            &req.target.game_versions,
-            &req.target.loaders,
-        );
+        let multi = req.files.len() > 1;
 
-        if game_version_ids.is_empty() {
-            return Err(CometError::Publish {
-                target: "curseforge".to_string(),
-                reason: "none of the configured game versions or loaders matched CurseForge"
-                    .to_string(),
-            });
+        let mut first: Option<PublishResult> = None;
+        for file in &req.files {
+            let loaders = if file.loaders.is_empty() {
+                &req.target.loaders
+            } else {
+                &file.loaders
+            };
+            let game_version_ids =
+                resolve_version_ids(&catalog, &valid_types, &req.target.game_versions, loaders);
+
+            if game_version_ids.is_empty() {
+                return Err(CometError::Publish {
+                    target: "curseforge".to_string(),
+                    reason: "none of the configured game versions or loaders matched CurseForge"
+                        .to_string(),
+                });
+            }
+
+            match self
+                .upload_file(req, project_id, file, game_version_ids)
+                .await
+            {
+                Ok(result) => {
+                    if first.is_none() {
+                        first = Some(result);
+                    }
+                }
+                Err(CometError::Publish { target, reason }) if multi => {
+                    return Err(CometError::Publish {
+                        target,
+                        reason: format!("{}: {reason}", file.name),
+                    });
+                }
+                Err(err) => return Err(err),
+            }
         }
 
+        first.ok_or_else(|| CometError::Publish {
+            target: "curseforge".to_string(),
+            reason: "no files to upload".to_string(),
+        })
+    }
+}
+
+impl CurseForgePublisher {
+    async fn upload_file(
+        &self,
+        req: &PublishRequest,
+        project_id: &str,
+        file: &PublishFile,
+        game_version_ids: Vec<u64>,
+    ) -> Result<PublishResult> {
         let relations = if req.target.dependencies.is_empty() {
             None
         } else {
@@ -259,8 +298,8 @@ impl Publisher for CurseForgePublisher {
                 reason: e.to_string(),
             })?;
 
-        let file_part = Part::bytes(req.asset_bytes.clone())
-            .file_name(req.asset_name.clone())
+        let file_part = Part::bytes(file.bytes.clone())
+            .file_name(file.name.clone())
             .mime_str("application/java-archive")
             .map_err(|e| CometError::Publish {
                 target: "curseforge".to_string(),

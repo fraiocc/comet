@@ -1,4 +1,4 @@
-use comet_core::github::format_bytes;
+use comet_core::github::{PlannedAsset, format_bytes};
 use comet_core::{ProjectConfig, ReleaseAsset, ReleaseInfo, TargetConfig};
 
 use super::prompts::clean_preview_line;
@@ -10,7 +10,7 @@ pub fn print_release_plan(
     asset: &ReleaseAsset,
     changelog_source: &str,
     base_changelog: &str,
-    selected_targets: &[TargetConfig],
+    plans: &[(TargetConfig, Vec<PlannedAsset>)],
     dry_run: bool,
 ) {
     let mut lines = vec![
@@ -50,7 +50,7 @@ pub fn print_release_plan(
         ));
     }
 
-    for target in selected_targets {
+    for (target, planned) in plans {
         let deps_note = if target.dependencies.is_empty() {
             String::new()
         } else {
@@ -64,6 +64,22 @@ pub fn print_release_plan(
             ui::sky(&target.loaders.join(", ")),
             ui::muted(&format!("[{versions_summary}]{deps_note}"))
         ));
+
+        if planned.len() > 1 || planned.iter().any(|p| p.asset.name != asset.name) {
+            for item in planned {
+                let loaders = if item.loaders.is_empty() {
+                    "default".to_string()
+                } else {
+                    item.loaders.join(", ")
+                };
+                lines.push(format!(
+                    "{}  {} {}",
+                    ui::muted("          ↳"),
+                    ui::starlight(&item.asset.name),
+                    ui::muted(&format!("→ {loaders}"))
+                ));
+            }
+        }
     }
 
     let title = if dry_run {

@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use anyhow::{Result, bail};
-use comet_core::github::match_asset;
+use comet_core::github::{match_asset, match_asset_excluding, plan_assets};
 use comet_core::{CliConfig, CometClient, GitHubClient, TargetConfig, TargetKind};
 use reqwest::Client;
 use reqwest::header::{AUTHORIZATION, USER_AGENT};
@@ -62,19 +62,40 @@ pub async fn run(args: ValidateArgs) -> Result<()> {
         ));
 
         match gh.fetch_latest_release(&project.repo_full_name).await {
-            Ok(release) => match match_asset(&release, &project.asset_pattern) {
-                Ok(asset) => ui::print_substep_ok(&format!(
-                    "GitHub Release {} matches '{}': {}",
-                    release.tag_name, project.asset_pattern, asset.name
-                )),
-                Err(_) => {
-                    failures += 1;
-                    ui::print_substep_err(&format!(
-                        "Release {} has no asset matching '{}'",
-                        release.tag_name, project.asset_pattern
-                    ));
+            Ok(release) => {
+                let overrides: Vec<String> = project
+                    .targets
+                    .iter()
+                    .filter(|t| t.enabled)
+                    .flat_map(|t| t.loader_assets.iter().map(|a| a.pattern.clone()))
+                    .collect();
+                let main = match_asset_excluding(&release, &project.asset_pattern, &overrides)
+                    .or_else(|_| match_asset(&release, &project.asset_pattern));
+                match main {
+                    Ok(asset) => {
+                        ui::print_substep_ok(&format!(
+                            "GitHub Release {} matches '{}': {}",
+                            release.tag_name, project.asset_pattern, asset.name
+                        ));
+                        for target in project.targets.iter().filter(|t| t.enabled) {
+                            if let Err(err) = plan_assets(target, &release, asset) {
+                                failures += 1;
+                                ui::print_substep_err(&format!(
+                                    "{} ({}): {err}",
+                                    target.kind, target.external_project_id
+                                ));
+                            }
+                        }
+                    }
+                    Err(_) => {
+                        failures += 1;
+                        ui::print_substep_err(&format!(
+                            "Release {} has no asset matching '{}'",
+                            release.tag_name, project.asset_pattern
+                        ));
+                    }
                 }
-            },
+            }
             Err(err) => {
                 ui::print_substep_warn(&format!("GitHub Release check skipped: {err}"));
             }
