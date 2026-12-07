@@ -1,6 +1,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::Deserialize;
 
@@ -8,6 +8,8 @@ use crate::ui;
 
 const REPO: &str = "fraiocc/comet";
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
+const CHECK_INTERVAL_SECS: u64 = 6 * 60 * 60;
+const RETRY_AFTER_FAILURE_SECS: u64 = 30 * 60;
 
 #[derive(Deserialize)]
 struct LatestRelease {
@@ -75,44 +77,43 @@ fn should_skip() -> bool {
     false
 }
 
-pub async fn check_and_update() {
+pub async fn check_and_update() -> Option<PathBuf> {
     cleanup_previous_backup();
 
-    if should_skip() {
-        return;
+    if should_skip() || checked_recently() {
+        return None;
     }
 
     let Ok(client) = reqwest::Client::builder()
         .user_agent(format!("comet-cli/{CURRENT_VERSION}"))
-        .connect_timeout(Duration::from_secs(3))
-        .timeout(Duration::from_secs(4))
+        .connect_timeout(Duration::from_secs(2))
+        .timeout(Duration::from_secs(3))
         .build()
     else {
-        return;
+        return None;
     };
 
     let url = format!("https://api.github.com/repos/{REPO}/releases/latest");
     let Ok(resp) = client.get(&url).send().await else {
-        return;
+        record_check(true);
+        return None;
     };
     if !resp.status().is_success() {
-        return;
+        record_check(true);
+        return None;
     }
     let Ok(release) = resp.json::<LatestRelease>().await else {
-        return;
+        record_check(true);
+        return None;
     };
+    record_check(false);
 
     if !is_newer(&release.tag_name, CURRENT_VERSION) {
-        return;
+        return None;
     }
 
-    let Some(asset) = select_asset(&release.assets) else {
-        return;
-    };
-
-    let Ok(current_exe) = std::env::current_exe() else {
-        return;
-    };
+    let asset = select_asset(&release.assets)?;
+    let current_exe = std::env::current_exe().ok()?;
 
     let pb = ui::spinner(&format!(
         "Updating Comet v{CURRENT_VERSION} -> {}...",
@@ -124,15 +125,65 @@ pub async fn check_and_update() {
 
     match result {
         Ok(()) => {
-            ui::print_ok(&format!(
-                "Updated Comet to {} (active on next run)",
-                release.tag_name
-            ));
+            ui::print_ok(&format!("Updated Comet to {}", release.tag_name));
+            Some(current_exe)
         }
         Err(err) => {
             ui::print_warn(&format!("Auto-update skipped: {err}"));
+            None
         }
     }
+}
+
+pub fn relaunch(exe: &Path) -> Option<i32> {
+    let status = std::process::Command::new(exe)
+        .args(std::env::args_os().skip(1))
+        .env("COMET_NO_UPDATE", "1")
+        .status()
+        .ok()?;
+    Some(status.code().unwrap_or(1))
+}
+
+fn cache_path() -> Option<PathBuf> {
+    comet_core::CliConfig::path()
+        .ok()?
+        .parent()
+        .map(|dir| dir.join("update-check"))
+}
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+fn checked_recently() -> bool {
+    let Some(path) = cache_path() else {
+        return false;
+    };
+    let Ok(raw) = fs::read_to_string(path) else {
+        return false;
+    };
+    let Ok(checked_at) = raw.trim().parse::<u64>() else {
+        return false;
+    };
+    unix_now().saturating_sub(checked_at) < CHECK_INTERVAL_SECS
+}
+
+fn record_check(failed: bool) {
+    let Some(path) = cache_path() else {
+        return;
+    };
+    let stamp = if failed {
+        unix_now().saturating_sub(CHECK_INTERVAL_SECS - RETRY_AFTER_FAILURE_SECS)
+    } else {
+        unix_now()
+    };
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    let _ = fs::write(path, stamp.to_string());
 }
 
 #[cfg(target_os = "windows")]

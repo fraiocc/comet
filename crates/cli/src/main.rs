@@ -18,7 +18,11 @@ async fn main() -> Result<()> {
         .init();
 
     let cli = Cli::parse();
-    updater::check_and_update().await;
+    if let Some(updated_exe) = updater::check_and_update().await
+        && let Some(code) = updater::relaunch(&updated_exe)
+    {
+        std::process::exit(code);
+    }
 
     match cli.command {
         Some(Command::Login(args)) => {
