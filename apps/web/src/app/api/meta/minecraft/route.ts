@@ -92,8 +92,12 @@ function normalizeProxyVersions(raw: PaperFillProject, fallback: string[]): stri
   const groups = Object.values(raw.versions ?? {});
   const flat = groups
     .flat()
-    .map((v) => v.replace(/-SNAPSHOT$/i, "").trim())
-    .filter((v) => /^\d+\.\d+(\.\d+)?$/.test(v));
+    .map((v) => v.trim())
+    .filter((v) => !/-SNAPSHOT$/i.test(v) && /^\d+\.\d+(\.\d+)?$/.test(v))
+    .filter((v) => {
+      const major = Number.parseInt(v.split(".")[0] ?? "0", 10);
+      return major >= 3 || fallback.includes(v);
+    });
   const merged = Array.from(new Set([...flat, ...fallback]));
   return merged.sort((a, b) => {
     const pa = a.split(".").map((n) => Number.parseInt(n, 10));
