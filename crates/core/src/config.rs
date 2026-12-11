@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
+use crate::api::CometClient;
 use crate::error::{CometError, Result};
 
 const DEFAULT_API_URL: &str = "https://comet.fraio.cc";
@@ -64,5 +65,31 @@ impl CliConfig {
             return env_url.trim_end_matches('/').to_string();
         }
         DEFAULT_API_URL.to_string()
+    }
+
+    pub fn save_token(token: impl Into<String>) -> Result<Self> {
+        let trimmed = token.into().trim().to_string();
+        if trimmed.is_empty() {
+            return Err(CometError::Config("token cannot be empty".to_string()));
+        }
+        let mut config = Self::load().unwrap_or_default();
+        config.token = Some(trimmed);
+        config.save()?;
+        Ok(config)
+    }
+
+    pub fn clear_token() -> Result<()> {
+        let mut config = Self::load().unwrap_or_default();
+        config.token = None;
+        config.save()
+    }
+
+    pub fn has_token(&self) -> bool {
+        self.resolve_token().is_ok()
+    }
+
+    pub fn client(&self) -> Result<CometClient> {
+        let token = self.resolve_token()?;
+        Ok(CometClient::new(self.resolve_api_url(), token))
     }
 }

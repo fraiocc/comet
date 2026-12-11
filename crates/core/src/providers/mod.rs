@@ -1,4 +1,5 @@
 mod curseforge;
+pub mod discovery;
 mod hangar;
 mod modrinth;
 
@@ -8,6 +9,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 pub use curseforge::CurseForgePublisher;
+pub use discovery::{ProviderProjectOption, fetch_latest_dependencies, fetch_provider_projects};
 pub use hangar::HangarPublisher;
 pub use modrinth::ModrinthPublisher;
 

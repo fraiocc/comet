@@ -2,7 +2,10 @@ use reqwest::header::{AUTHORIZATION, USER_AGENT};
 use serde::Deserialize;
 
 use crate::error::{CometError, Result};
-use crate::models::{ProjectConfig, RecordHistoryRequest};
+use crate::models::{
+    CreateTargetRequest, MinecraftMeta, ProjectConfig, RecordHistoryRequest, TargetConfig,
+    UpdateProjectRequest, UpdateTargetRequest,
+};
 
 const CLI_USER_AGENT: &str = concat!("comet-cli/", env!("CARGO_PKG_VERSION"));
 
@@ -13,6 +16,22 @@ struct RecordHistoryResponse {
 }
 
 #[derive(Debug, Deserialize)]
+struct TargetResponse {
+    target: TargetConfig,
+}
+
+#[derive(Debug, Deserialize)]
+struct ApiErrorBody {
+    error: String,
+}
+
+fn extract_api_error(body: String) -> String {
+    serde_json::from_str::<ApiErrorBody>(&body)
+        .map(|parsed| parsed.error)
+        .unwrap_or(body)
+}
+
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CreatedProject {
     pub id: String,
@@ -26,20 +45,21 @@ struct CreateProjectResponse {
     project: CreatedProject,
 }
 
+#[derive(Clone)]
 pub struct CometClient {
     http: reqwest::Client,
     base_url: String,
     token: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkspacePayload {
     pub projects: Vec<ProjectConfig>,
     pub github_token: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WhoamiResponse {
     pub username: String,
@@ -53,6 +73,10 @@ impl CometClient {
             base_url: base_url.into().trim_end_matches('/').to_string(),
             token: token.into(),
         }
+    }
+
+    pub fn base_url(&self) -> &str {
+        &self.base_url
     }
 
     pub async fn whoami(&self) -> Result<WhoamiResponse> {
@@ -133,6 +157,10 @@ impl CometClient {
         Ok(())
     }
 
+    pub async fn toggle_target(&self, target_id: &str, enabled: bool) -> Result<()> {
+        self.set_target_enabled(target_id, enabled).await
+    }
+
     pub async fn record_history(&self, req: &RecordHistoryRequest) -> Result<bool> {
         let url = format!("{}/api/cli/history", self.base_url);
         let resp = self
@@ -198,5 +226,173 @@ impl CometClient {
         }
 
         Ok(resp.json::<CreateProjectResponse>().await?.project)
+    }
+
+    pub async fn update_project(&self, project_id: &str, req: &UpdateProjectRequest) -> Result<()> {
+        let url = format!("{}/api/cli/projects/{project_id}", self.base_url);
+        let resp = self
+            .http
+            .patch(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .json(req)
+            .send()
+            .await?;
+
+        self.check_status(resp).await?;
+        Ok(())
+    }
+
+    pub async fn delete_project(&self, project_id: &str) -> Result<()> {
+        let url = format!("{}/api/cli/projects/{project_id}", self.base_url);
+        let resp = self
+            .http
+            .delete(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .send()
+            .await?;
+
+        self.check_status(resp).await?;
+        Ok(())
+    }
+
+    pub async fn test_webhook(&self, project_id: &str, webhook_url: Option<&str>) -> Result<()> {
+        let url = format!(
+            "{}/api/cli/projects/{project_id}/webhook-test",
+            self.base_url
+        );
+        let payload = match webhook_url.map(str::trim).filter(|u| !u.is_empty()) {
+            Some(url) => serde_json::json!({ "webhookUrl": url }),
+            None => serde_json::json!({}),
+        };
+        let resp = self
+            .http
+            .post(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .json(&payload)
+            .send()
+            .await?;
+
+        self.check_status(resp).await?;
+        Ok(())
+    }
+
+    pub async fn create_target(
+        &self,
+        project_id: &str,
+        req: &CreateTargetRequest,
+    ) -> Result<TargetConfig> {
+        let url = format!("{}/api/cli/projects/{project_id}/targets", self.base_url);
+        let resp = self
+            .http
+            .post(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .json(req)
+            .send()
+            .await?;
+
+        let resp = self.check_status(resp).await?;
+        Ok(resp.json::<TargetResponse>().await?.target)
+    }
+
+    pub async fn update_target(
+        &self,
+        target_id: &str,
+        req: &UpdateTargetRequest,
+    ) -> Result<TargetConfig> {
+        let url = format!("{}/api/cli/targets/{target_id}", self.base_url);
+        let resp = self
+            .http
+            .patch(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .json(req)
+            .send()
+            .await?;
+
+        let resp = self.check_status(resp).await?;
+        Ok(resp.json::<TargetResponse>().await?.target)
+    }
+
+    pub async fn delete_target(&self, target_id: &str) -> Result<()> {
+        let url = format!("{}/api/cli/targets/{target_id}", self.base_url);
+        let resp = self
+            .http
+            .delete(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .send()
+            .await?;
+
+        self.check_status(resp).await?;
+        Ok(())
+    }
+
+    pub async fn fetch_minecraft_meta(&self) -> Result<MinecraftMeta> {
+        let url = format!("{}/api/meta/minecraft", self.base_url);
+        let resp = self
+            .http
+            .get(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .send()
+            .await?;
+
+        let resp = self.check_status(resp).await?;
+        Ok(resp.json::<MinecraftMeta>().await?)
+    }
+
+    async fn check_status(&self, resp: reqwest::Response) -> Result<reqwest::Response> {
+        let status = resp.status();
+        if status.as_u16() == 401 {
+            return Err(CometError::Unauthenticated);
+        }
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(CometError::Api {
+                status: status.as_u16(),
+                message: extract_api_error(body),
+            });
+        }
+        Ok(resp)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_json_error_field_or_falls_back_to_raw() {
+        assert_eq!(
+            extract_api_error(r#"{"error":"Invalid webhook URL"}"#.to_string()),
+            "Invalid webhook URL"
+        );
+        assert_eq!(extract_api_error("plain error".to_string()), "plain error");
+    }
+
+    #[test]
+    fn deserializes_target_response_wrapper() {
+        let raw = r#"{
+            "target": {
+                "id": "tgt-1",
+                "kind": "hangar",
+                "enabled": true,
+                "externalProjectId": "fraio/comet",
+                "gameVersions": ["1.21.4"],
+                "loaders": ["paper"],
+                "dependencies": [],
+                "loaderAssets": [],
+                "platformVersions": {},
+                "channel": "Release",
+                "descriptionOverride": null
+            }
+        }"#;
+        let parsed: TargetResponse = serde_json::from_str(raw).unwrap();
+        assert_eq!(parsed.target.id, "tgt-1");
+        assert_eq!(parsed.target.external_project_id, "fraio/comet");
+        assert_eq!(parsed.target.channel.as_deref(), Some("Release"));
     }
 }

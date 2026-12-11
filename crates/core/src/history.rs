@@ -66,6 +66,10 @@ impl LocalHistoryStore {
         Self::save(&records)
     }
 
+    pub fn clear() -> Result<()> {
+        Self::save(&[])
+    }
+
     pub fn filter_recent(
         records: &[LocalPublishRecord],
         repo_filter: Option<&str>,

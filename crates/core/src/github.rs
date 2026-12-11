@@ -1,5 +1,5 @@
 use reqwest::header::{ACCEPT, AUTHORIZATION, USER_AGENT};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{CometError, Result};
 use crate::models::{ReleaseAsset, ReleaseInfo, TargetConfig};
@@ -27,6 +27,17 @@ struct GitHubTagRelease {
     tag_name: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct GitHubRepoSummary {
+    pub full_name: String,
+    pub name: String,
+    pub private: bool,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub html_url: String,
+}
+
+#[derive(Clone)]
 pub struct GitHubClient {
     http: reqwest::Client,
     token: Option<String>,
@@ -74,6 +85,38 @@ impl GitHubClient {
             });
         }
         Ok(resp.json::<Vec<ReleaseInfo>>().await?)
+    }
+
+    pub async fn list_user_repos(&self) -> Result<Vec<GitHubRepoSummary>> {
+        let has_token = self
+            .token
+            .as_deref()
+            .is_some_and(|token| !token.trim().is_empty());
+        if !has_token {
+            return Err(CometError::Api {
+                status: 401,
+                message: "GitHub token is missing — connect GitHub at https://comet.fraio.cc/dashboard (or set GITHUB_TOKEN)".to_string(),
+            });
+        }
+
+        let url = format!("{GITHUB_API_BASE}/user/repos?sort=updated&per_page=100");
+        let resp = self.authed_get(&url).send().await?;
+        let status = resp.status();
+        if status.as_u16() == 401 {
+            return Err(CometError::Api {
+                status: 401,
+                message: "GitHub token is expired or invalid — reconnect GitHub at https://comet.fraio.cc/dashboard (or set GITHUB_TOKEN)".to_string(),
+            });
+        }
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(CometError::Api {
+                status: status.as_u16(),
+                message: body,
+            });
+        }
+
+        Ok(resp.json::<Vec<GitHubRepoSummary>>().await?)
     }
 
     pub async fn download_asset(&self, repo: &str, asset: &ReleaseAsset) -> Result<Vec<u8>> {
@@ -321,7 +364,7 @@ pub fn normalize_version(tag: &str) -> String {
     tag.strip_prefix('v').unwrap_or(tag).to_string()
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct PlannedAsset {
     pub asset: ReleaseAsset,
     pub loaders: Vec<String>,
@@ -564,5 +607,42 @@ mod tests {
 
         let err = plan_assets(&target, &release, &main).unwrap_err();
         assert!(matches!(err, CometError::Publish { .. }));
+    }
+
+    #[test]
+    fn deserializes_github_repo_summary() {
+        let raw = r#"[
+            {
+                "full_name": "fraio/comet",
+                "name": "comet",
+                "private": true,
+                "description": "Minecraft release publisher",
+                "html_url": "https://github.com/fraio/comet"
+            },
+            {
+                "full_name": "fraio/public-plugin",
+                "name": "public-plugin",
+                "private": false,
+                "description": null,
+                "html_url": "https://github.com/fraio/public-plugin"
+            }
+        ]"#;
+        let repos: Vec<GitHubRepoSummary> = serde_json::from_str(raw).unwrap();
+        assert_eq!(repos.len(), 2);
+        assert_eq!(repos[0].full_name, "fraio/comet");
+        assert!(repos[0].private);
+        assert_eq!(
+            repos[0].description.as_deref(),
+            Some("Minecraft release publisher")
+        );
+        assert!(!repos[1].private);
+        assert!(repos[1].description.is_none());
+    }
+
+    #[tokio::test]
+    async fn list_user_repos_errors_without_token() {
+        let client = GitHubClient::new(None);
+        let err = client.list_user_repos().await.unwrap_err();
+        assert!(matches!(err, CometError::Api { status: 401, .. }));
     }
 }
