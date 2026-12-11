@@ -1,10 +1,10 @@
 use gpui::{
-    AnyElement, ClickEvent, ElementId, FontWeight, ScrollHandle, SharedString, Window, div,
-    prelude::*, px,
+    AnyElement, ClickEvent, ElementId, FontWeight, SharedString, Window, div, prelude::*, px,
 };
 
 use crate::animations;
 use crate::components::{ButtonSize, ButtonVariant, button};
+use crate::smooth_scroll::SmoothScroll;
 use crate::theme;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,7 +20,7 @@ pub fn modal_overlay(
     subtitle: Option<SharedString>,
     tone: ModalTone,
     max_width: f32,
-    scroll_handle: Option<&ScrollHandle>,
+    scroll_handle: Option<&SmoothScroll>,
     body: AnyElement,
     footer: Option<AnyElement>,
     on_close: impl Fn(&ClickEvent, &mut Window, &mut gpui::App) + 'static,
@@ -95,8 +95,10 @@ pub fn modal_overlay(
         .overflow_y_scroll()
         .px(px(22.0))
         .py(px(18.0));
-    if let Some(handle) = scroll_handle {
-        body_wrap = body_wrap.track_scroll(handle);
+    if let Some(scroll) = scroll_handle {
+        body_wrap = body_wrap
+            .track_scroll(scroll.handle())
+            .on_scroll(scroll.wheel_handler());
     }
     let body_wrap = body_wrap.child(body);
 

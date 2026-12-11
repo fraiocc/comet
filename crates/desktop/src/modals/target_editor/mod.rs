@@ -5,11 +5,10 @@ use std::collections::HashMap;
 
 use comet_core::models::TargetDependency;
 use comet_core::{LoaderAsset, ProviderProjectOption, TargetConfig, TargetKind};
-use gpui::{
-    AnyElement, Context, Entity, FontWeight, ScrollHandle, SharedString, div, prelude::*, px,
-};
+use gpui::{AnyElement, Context, Entity, FontWeight, SharedString, div, prelude::*, px};
 
 use crate::components::{ButtonSize, ButtonVariant, ModalTone, TextInput, button, modal_overlay};
+use crate::smooth_scroll::SmoothScroll;
 use crate::state::CometApp;
 use crate::theme;
 
@@ -63,11 +62,11 @@ pub struct TargetEditorState {
     pub description_override_input: Entity<TextInput>,
     pub saving: bool,
 
-    pub scroll_handle: ScrollHandle,
-    pub provider_list_scroll: ScrollHandle,
-    pub game_versions_scroll: ScrollHandle,
-    pub velocity_versions_scroll: ScrollHandle,
-    pub waterfall_versions_scroll: ScrollHandle,
+    pub scroll_handle: SmoothScroll,
+    pub provider_list_scroll: SmoothScroll,
+    pub game_versions_scroll: SmoothScroll,
+    pub velocity_versions_scroll: SmoothScroll,
+    pub waterfall_versions_scroll: SmoothScroll,
 }
 
 impl TargetEditorState {
@@ -125,11 +124,11 @@ impl TargetEditorState {
             dep_external_url_input,
             description_override_input,
             saving: false,
-            scroll_handle: ScrollHandle::new(),
-            provider_list_scroll: ScrollHandle::new(),
-            game_versions_scroll: ScrollHandle::new(),
-            velocity_versions_scroll: ScrollHandle::new(),
-            waterfall_versions_scroll: ScrollHandle::new(),
+            scroll_handle: SmoothScroll::new(),
+            provider_list_scroll: SmoothScroll::new(),
+            game_versions_scroll: SmoothScroll::new(),
+            velocity_versions_scroll: SmoothScroll::new(),
+            waterfall_versions_scroll: SmoothScroll::new(),
         }
     }
 

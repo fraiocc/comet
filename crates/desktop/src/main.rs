@@ -5,6 +5,7 @@ mod components;
 mod modals;
 mod route;
 mod runtime;
+mod smooth_scroll;
 mod state;
 mod theme;
 mod updater;

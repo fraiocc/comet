@@ -14,8 +14,7 @@ use comet_core::{
     PublishOutcome, ReleaseInfo, TargetConfig, TargetKind, VersionType, WhoamiResponse,
 };
 use gpui::{
-    ClipboardItem, Context, Entity, KeyDownEvent, ScrollHandle, Subscription, Window, div,
-    prelude::*, px,
+    ClipboardItem, Context, Entity, KeyDownEvent, Subscription, Window, div, prelude::*, px,
 };
 
 use crate::components::sidebar::render_sidebar;
@@ -28,6 +27,7 @@ use crate::modals::new_project::render_new_project_modal;
 use crate::modals::target_editor::{TargetEditorState, render_target_editor_modal};
 use crate::route::{ChangelogMode, ProjectTab, PublishSource, Route, ToolTab};
 use crate::runtime::spawn_tokio;
+use crate::smooth_scroll::SmoothScroll;
 use crate::theme;
 use crate::updater::DesktopUpdate;
 use crate::views;
@@ -70,12 +70,12 @@ pub struct CometApp {
     pub projects: Vec<ProjectConfig>,
     pub workspace_loading: bool,
 
-    pub main_scroll: ScrollHandle,
-    pub sidebar_scroll: ScrollHandle,
-    pub modal_scroll: ScrollHandle,
-    pub repo_list_scroll: ScrollHandle,
-    pub releases_scroll: ScrollHandle,
-    pub publish_logs_scroll: ScrollHandle,
+    pub main_scroll: SmoothScroll,
+    pub sidebar_scroll: SmoothScroll,
+    pub modal_scroll: SmoothScroll,
+    pub repo_list_scroll: SmoothScroll,
+    pub releases_scroll: SmoothScroll,
+    pub publish_logs_scroll: SmoothScroll,
 
     pub toast: Option<ToastMessage>,
     pub toast_seq: u64,
@@ -251,12 +251,12 @@ impl CometApp {
             projects: Vec::new(),
             workspace_loading: false,
 
-            main_scroll: ScrollHandle::new(),
-            sidebar_scroll: ScrollHandle::new(),
-            modal_scroll: ScrollHandle::new(),
-            repo_list_scroll: ScrollHandle::new(),
-            releases_scroll: ScrollHandle::new(),
-            publish_logs_scroll: ScrollHandle::new(),
+            main_scroll: SmoothScroll::new(),
+            sidebar_scroll: SmoothScroll::new(),
+            modal_scroll: SmoothScroll::new(),
+            repo_list_scroll: SmoothScroll::new(),
+            releases_scroll: SmoothScroll::new(),
+            publish_logs_scroll: SmoothScroll::new(),
 
             toast: None,
             toast_seq: 0,
@@ -385,12 +385,14 @@ impl CometApp {
             self.reload_history(cx);
         }
         self.route = route;
+        self.main_scroll.reset();
         cx.notify();
     }
 
     pub fn open_project(&mut self, repo_full_name: String, cx: &mut Context<Self>) {
         self.project_tab = ProjectTab::Targets;
         self.route = Route::Project(repo_full_name.clone());
+        self.main_scroll.reset();
         if let Some(proj) = self
             .projects
             .iter()
@@ -495,7 +497,8 @@ impl Render for CometApp {
                             .h_full()
                             .min_w_0()
                             .overflow_y_scroll()
-                            .track_scroll(&self.main_scroll)
+                            .track_scroll(self.main_scroll.handle())
+                            .on_scroll(self.main_scroll.wheel_handler())
                             .p(px(28.0))
                             .child(content),
                     )
