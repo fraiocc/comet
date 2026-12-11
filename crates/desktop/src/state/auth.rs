@@ -1,0 +1,357 @@
+use std::time::Duration;
+
+use comet_core::{CliConfig, CometClient, MinecraftLoaders, MinecraftMeta};
+use gpui::Context;
+
+use crate::components::ToastKind;
+use crate::route::Route;
+use crate::runtime::spawn_tokio;
+use crate::updater;
+
+use super::CometApp;
+
+pub(super) fn fallback_minecraft_meta() -> MinecraftMeta {
+    MinecraftMeta {
+        game_versions: vec![
+            "1.21.5", "1.21.4", "1.21.3", "1.21.2", "1.21.1", "1.21", "1.20.6", "1.20.5", "1.20.4",
+            "1.20.2", "1.20.1", "1.20",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect(),
+        velocity_versions: vec![
+            "4.3.1", "4.3.0", "4.2.1", "4.2.0", "4.1.1", "4.1.0", "4.0.0", "3.5", "3.4", "3.3",
+            "3.2", "3.1", "3.0",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect(),
+        waterfall_versions: vec![
+            "1.21", "1.20", "1.19", "1.18", "1.17", "1.16", "1.15", "1.14",
+        ]
+        .into_iter()
+        .map(String::from)
+        .collect(),
+        loaders: MinecraftLoaders {
+            plugins: vec![
+                "paper",
+                "purpur",
+                "spigot",
+                "bukkit",
+                "folia",
+                "velocity",
+                "waterfall",
+                "bungeecord",
+                "sponge",
+            ]
+            .into_iter()
+            .map(String::from)
+            .collect(),
+            mods: vec!["fabric", "neoforge", "forge", "quilt", "liteloader", "rift"]
+                .into_iter()
+                .map(String::from)
+                .collect(),
+        },
+    }
+}
+
+impl CometApp {
+    pub(super) fn bootstrap(&mut self, cx: &mut Context<Self>) {
+        let rx = spawn_tokio(async move {
+            let started = std::time::Instant::now();
+            let cfg = CliConfig::load().unwrap_or_default();
+            let api_url = cfg.resolve_api_url();
+            let result = match cfg.resolve_token() {
+                Ok(token) => {
+                    let client = CometClient::new(&api_url, &token);
+                    match client.whoami().await {
+                        Ok(account) => match client.fetch_workspace().await {
+                            Ok(ws) => Ok(Some((token, api_url, account, ws))),
+                            Err(err) => Err(err.to_string()),
+                        },
+                        Err(_) => Ok(None),
+                    }
+                }
+                Err(_) => Ok(None),
+            };
+
+            let elapsed = started.elapsed();
+            let min_splash = Duration::from_millis(900);
+            if elapsed < min_splash {
+                tokio::time::sleep(min_splash - elapsed).await;
+            }
+            result
+        });
+
+        cx.spawn(async move |this, cx| {
+            let Ok(outcome) = rx.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                match outcome {
+                    Ok(Some((token, api_url, account, ws))) => {
+                        this.token = Some(token);
+                        this.api_url = api_url;
+                        this.account = Some(account);
+                        this.github_token = ws.github_token;
+                        this.projects = ws.projects;
+                        this.route = Route::Overview;
+                        this.ensure_publish_selection(cx);
+                        this.ensure_minecraft_meta(cx);
+                    }
+                    Ok(None) => {
+                        this.route = Route::Auth;
+                    }
+                    Err(err) => {
+                        this.auth_error = Some(err);
+                        this.route = Route::Auth;
+                    }
+                }
+                this.check_for_updates(false, cx);
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn check_for_updates(&mut self, manual: bool, cx: &mut Context<Self>) {
+        if self.checking_updates || self.updating_app {
+            return;
+        }
+        self.checking_updates = true;
+        if manual {
+            self.notify_toast(ToastKind::Info, "Checking for Comet Desktop updates...", cx);
+        }
+
+        let rx = spawn_tokio(async move { updater::check_for_update(manual).await });
+        cx.spawn(async move |this, cx| {
+            let Ok(res) = rx.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.checking_updates = false;
+                match res {
+                    Ok(Some(update)) => {
+                        let version = update.version.clone();
+                        this.available_update = Some(update);
+                        this.notify_toast(
+                            ToastKind::Info,
+                            format!("Comet Desktop v{version} is available!"),
+                            cx,
+                        );
+                    }
+                    Ok(None) => {
+                        if manual {
+                            this.notify_toast(
+                                ToastKind::Success,
+                                format!(
+                                    "You're on the latest version (v{})",
+                                    updater::CURRENT_VERSION
+                                ),
+                                cx,
+                            );
+                        }
+                    }
+                    Err(err) => {
+                        if manual {
+                            this.notify_toast(
+                                ToastKind::Error,
+                                format!("Update check failed: {err}"),
+                                cx,
+                            );
+                        }
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn install_available_update(&mut self, cx: &mut Context<Self>) {
+        if self.updating_app {
+            return;
+        }
+        let Some(update) = self.available_update.clone() else {
+            return;
+        };
+        self.updating_app = true;
+        self.notify_toast(
+            ToastKind::Info,
+            format!("Downloading Comet Desktop v{}...", update.version),
+            cx,
+        );
+        cx.notify();
+
+        let rx = spawn_tokio(async move { updater::download_and_install(&update).await });
+        cx.spawn(async move |this, cx| {
+            let Ok(res) = rx.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.updating_app = false;
+                match res {
+                    Ok(exe_path) => {
+                        if let Err(err) = updater::relaunch_and_exit(&exe_path) {
+                            this.notify_toast(ToastKind::Error, err, cx);
+                        }
+                    }
+                    Err(err) => {
+                        this.notify_toast(ToastKind::Error, format!("Update failed: {err}"), cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn submit_auth_token(&mut self, cx: &mut Context<Self>) {
+        if self.auth_loading {
+            return;
+        }
+        let raw_token = self.auth_token_input.read(cx).value().trim().to_string();
+        if raw_token.is_empty() {
+            self.auth_error = Some("Please paste your Comet CLI token first.".to_string());
+            cx.notify();
+            return;
+        }
+
+        self.auth_loading = true;
+        self.auth_error = None;
+        let api_url = self.api_url.clone();
+        cx.notify();
+
+        let rx = spawn_tokio(async move {
+            let client = CometClient::new(&api_url, &raw_token);
+            let account = client.whoami().await.map_err(|e| e.to_string())?;
+            let ws = client.fetch_workspace().await.map_err(|e| e.to_string())?;
+            let mut cfg = CliConfig::load().unwrap_or_default();
+            cfg.token = Some(raw_token.clone());
+            cfg.save().map_err(|e| e.to_string())?;
+            Ok::<_, String>((raw_token, account, ws))
+        });
+
+        cx.spawn(async move |this, cx| {
+            let Ok(res) = rx.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.auth_loading = false;
+                match res {
+                    Ok((token, account, ws)) => {
+                        this.token = Some(token);
+                        this.account = Some(account.clone());
+                        this.github_token = ws.github_token;
+                        this.projects = ws.projects;
+                        this.auth_error = None;
+                        this.auth_token_input
+                            .update(cx, |input, cx| input.clear(cx));
+                        this.route = Route::Overview;
+                        this.ensure_publish_selection(cx);
+                        this.ensure_minecraft_meta(cx);
+                        this.notify_toast(
+                            ToastKind::Success,
+                            format!("Signed in as @{}", account.username),
+                            cx,
+                        );
+                    }
+                    Err(err) => {
+                        this.auth_error = Some(err);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn sign_out(&mut self, cx: &mut Context<Self>) {
+        let mut cfg = CliConfig::load().unwrap_or_default();
+        cfg.token = None;
+        let _ = cfg.save();
+        self.token = None;
+        self.account = None;
+        self.github_token = None;
+        self.projects.clear();
+        self.project_releases.clear();
+        self.publish_repo = None;
+        self.publish_selected_targets.clear();
+        self.route = Route::Auth;
+        self.notify_toast(ToastKind::Info, "Signed out of Comet", cx);
+        cx.notify();
+    }
+
+    pub fn refresh_workspace(&mut self, cx: &mut Context<Self>) {
+        let Some(token) = self.token.clone() else {
+            return;
+        };
+        if self.workspace_loading {
+            return;
+        }
+        self.workspace_loading = true;
+        let api_url = self.api_url.clone();
+        cx.notify();
+
+        let rx = spawn_tokio(async move {
+            let client = CometClient::new(&api_url, &token);
+            client.fetch_workspace().await.map_err(|e| e.to_string())
+        });
+
+        cx.spawn(async move |this, cx| {
+            let Ok(res) = rx.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.workspace_loading = false;
+                match res {
+                    Ok(ws) => {
+                        this.github_token = ws.github_token;
+                        this.projects = ws.projects;
+                        this.ensure_publish_selection(cx);
+                        this.notify_toast(ToastKind::Success, "Workspace synced", cx);
+                    }
+                    Err(err) => {
+                        this.notify_toast(ToastKind::Error, err, cx);
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    pub fn ensure_minecraft_meta(&mut self, cx: &mut Context<Self>) {
+        if self.minecraft_meta_loaded {
+            return;
+        }
+        let Some(token) = self.token.clone() else {
+            return;
+        };
+        let api_url = self.api_url.clone();
+
+        let rx = spawn_tokio(async move {
+            let client = CometClient::new(&api_url, &token);
+            client
+                .fetch_minecraft_meta()
+                .await
+                .map_err(|e| e.to_string())
+        });
+
+        cx.spawn(async move |this, cx| {
+            let Ok(res) = rx.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                if let Ok(meta) = res {
+                    if !meta.game_versions.is_empty() {
+                        this.minecraft_meta = meta;
+                    }
+                    this.minecraft_meta_loaded = true;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+}
