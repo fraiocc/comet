@@ -37,6 +37,7 @@ export async function GET(req: NextRequest) {
     displayName: project.displayName,
     assetPattern: project.assetPattern,
     defaultChangelog: project.defaultChangelog,
+    discordWebhookUrl: project.discordWebhookUrl,
     targets: allTargets
       .filter((t) => t.projectId === project.id)
       .map((t) => ({

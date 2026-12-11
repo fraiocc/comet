@@ -1,5 +1,6 @@
 import { getTranslations } from "next-intl/server";
 
+import { DesktopDownloadCard } from "@/components/DesktopDownloadCard";
 import { DownloadInstallPanel } from "@/components/DownloadInstallPanel";
 import { DownloadSkyShader } from "@/components/DownloadSkyShader";
 import { Footer } from "@/components/Footer";
@@ -57,8 +58,18 @@ export default async function DownloadPage() {
       </DownloadSkyShader>
 
       <main className="mx-auto max-w-4xl px-6 sm:px-8">
-        <section className="animate-fade-up-delay-1 -mt-6">
-          <DownloadInstallPanel baseUrl={baseUrl} repoUrl={GITHUB_REPO_URL} />
+        <section className="animate-fade-up-delay-1 -mt-6 space-y-10">
+          <DesktopDownloadCard repoUrl={GITHUB_REPO_URL} />
+
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 px-1">
+              <h2 className="text-base font-semibold tracking-tight text-white">
+                {t("cliSectionTitle")}
+              </h2>
+              <p className="text-xs text-[var(--muted)]">{t("cliSectionSubtitle")}</p>
+            </div>
+            <DownloadInstallPanel baseUrl={baseUrl} repoUrl={GITHUB_REPO_URL} />
+          </div>
         </section>
 
         <section className="mt-20 border-y border-white/[0.06] py-14">

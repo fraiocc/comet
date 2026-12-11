@@ -6,8 +6,10 @@ import { Footer } from "@/components/Footer";
 import { Navbar } from "@/components/Navbar";
 import { TerminalPreview } from "@/components/TerminalPreview";
 import { LinkButton } from "@/components/ui/Button";
+import { CometLogo } from "@/components/ui/CometLogo";
 import { ArrowRightIcon } from "@/components/ui/Icons";
 import { getSessionUser } from "@/lib/auth";
+import { DESKTOP_VERSION } from "@/lib/version";
 
 export default async function HomePage() {
   const t = await getTranslations("home");
@@ -30,10 +32,20 @@ export default async function HomePage() {
 
             <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:mt-9 sm:flex-row sm:items-center sm:gap-3.5">
               {user ? (
-                <LinkButton href="/dashboard" variant="primary" size="lg">
-                  {t("ctaPrimary")}
-                  <ArrowRightIcon />
-                </LinkButton>
+                <>
+                  <LinkButton href="/dashboard" variant="primary" size="lg">
+                    {t("ctaPrimary")}
+                    <ArrowRightIcon />
+                  </LinkButton>
+                  <LinkButton
+                    href="/download"
+                    variant="secondary"
+                    size="lg"
+                    className="bg-[#12121d]/75 backdrop-blur-xl"
+                  >
+                    {t("ctaDownload")}
+                  </LinkButton>
+                </>
               ) : (
                 <>
                   <LinkButton href="/register" variant="primary" size="lg">
@@ -41,12 +53,12 @@ export default async function HomePage() {
                     <ArrowRightIcon />
                   </LinkButton>
                   <LinkButton
-                    href="/login"
+                    href="/download"
                     variant="secondary"
                     size="lg"
                     className="bg-[#12121d]/75 backdrop-blur-xl"
                   >
-                    {t("ctaSignIn")}
+                    {t("ctaDownload")}
                   </LinkButton>
                 </>
               )}
@@ -176,6 +188,39 @@ export default async function HomePage() {
                   <span className="text-[#a070ff]">{"${{ secrets.COMET_TOKEN }}"}</span>
                 </code>
               </pre>
+            </div>
+          </div>
+        </section>
+
+        <section className="mt-16 sm:mt-24">
+          <div className="overflow-hidden rounded-[28px] bg-[#121116] p-7 ring-1 ring-inset ring-white/[0.08] sm:p-10">
+            <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+              <div className="max-w-xl space-y-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#191822] ring-1 ring-inset ring-white/[0.08]">
+                    <CometLogo size={24} />
+                  </div>
+                  <span className="rounded-full bg-[#1a6dff]/15 px-3 py-1 font-mono text-xs font-medium text-[#9cc4ff] ring-1 ring-inset ring-[#1a6dff]/30">
+                    {t("desktopPill", { version: DESKTOP_VERSION })}
+                  </span>
+                </div>
+                <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
+                  {t("desktopTitle")}
+                </h2>
+                <p className="text-sm leading-relaxed text-[var(--muted)] sm:text-base">
+                  {t("desktopSubtitle")}
+                </p>
+              </div>
+
+              <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center lg:flex-col lg:items-end">
+                <LinkButton href="/download" variant="primary" size="lg">
+                  {t("desktopCta")}
+                  <ArrowRightIcon />
+                </LinkButton>
+                <span className="text-center font-mono text-xs text-[var(--subtle)] lg:text-right">
+                  Windows · Linux · macOS
+                </span>
+              </div>
             </div>
           </div>
         </section>
