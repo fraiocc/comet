@@ -95,6 +95,8 @@ pub struct CometApp {
     pub auth_token_input: Entity<TextInput>,
     pub auth_loading: bool,
     pub auth_error: Option<String>,
+    pub web_auth_waiting: bool,
+    pub(super) web_auth_cancel: Option<tokio::sync::oneshot::Sender<()>>,
 
     pub overview_search: Entity<TextInput>,
     pub new_repo_search_input: Entity<TextInput>,
@@ -276,6 +278,8 @@ impl CometApp {
             auth_token_input,
             auth_loading: false,
             auth_error: None,
+            web_auth_waiting: false,
+            web_auth_cancel: None,
 
             overview_search,
             new_repo_search_input,
@@ -559,12 +563,22 @@ impl Render for CometApp {
                 )
             })
             .when_some(self.toast.as_ref(), |el, toast| {
+                let toast_id = toast.id;
                 el.child(
                     div()
                         .absolute()
                         .bottom(px(22.0))
                         .right(px(24.0))
-                        .child(toast_banner(("toast-banner", toast.id), toast)),
+                        .child(toast_banner(
+                            ("toast-banner", toast_id),
+                            toast,
+                            cx.listener(move |this, _ev, _window, cx| {
+                                if this.toast.as_ref().is_some_and(|t| t.id == toast_id) {
+                                    this.toast = None;
+                                    cx.notify();
+                                }
+                            }),
+                        )),
                 )
             })
     }

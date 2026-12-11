@@ -1,4 +1,7 @@
-use gpui::{ClickEvent, ElementId, FontWeight, SharedString, Window, div, prelude::*, px};
+use gpui::{
+    BoxShadow, ClickEvent, ElementId, FontWeight, Hsla, SharedString, Window, div, hsla, point,
+    prelude::*, px,
+};
 
 use crate::animations;
 use crate::components::{ButtonSize, ButtonVariant, button};
@@ -18,38 +21,139 @@ pub struct ToastMessage {
     pub text: String,
 }
 
-pub fn toast_banner(id: impl Into<ElementId>, toast: &ToastMessage) -> gpui::AnyElement {
-    let (accent_col, bg_col, label) = match toast.kind {
-        ToastKind::Success => (theme::success(), theme::surface_2(), "OK"),
-        ToastKind::Error => (theme::danger(), theme::surface_2(), "ERR"),
-        ToastKind::Info => (theme::accent(), theme::surface_2(), "INFO"),
+fn toast_shadow() -> Vec<BoxShadow> {
+    vec![BoxShadow {
+        color: hsla(0.0, 0.0, 0.0, 0.48),
+        offset: point(px(0.0), px(10.0)),
+        blur_radius: px(28.0),
+        spread_radius: px(-4.0),
+        inset: false,
+    }]
+}
+
+pub fn toast_banner(
+    id: impl Into<ElementId>,
+    toast: &ToastMessage,
+    on_dismiss: impl Fn(&ClickEvent, &mut Window, &mut gpui::App) + 'static,
+) -> gpui::AnyElement {
+    let (accent_col, badge_bg, border_col, icon, heading): (
+        Hsla,
+        Hsla,
+        Hsla,
+        &'static str,
+        &'static str,
+    ) = match toast.kind {
+        ToastKind::Success => (
+            theme::success(),
+            theme::success_bg(),
+            theme::border_card(),
+            "✓",
+            "Completed",
+        ),
+        ToastKind::Error => (
+            theme::danger(),
+            theme::danger_bg(),
+            theme::danger_border(),
+            "!",
+            "Something went wrong",
+        ),
+        ToastKind::Info => (
+            theme::accent(),
+            theme::accent_soft(),
+            theme::border_card(),
+            "i",
+            "Notice",
+        ),
     };
 
+    let progress = animations::shrink_bar(
+        div().h(px(2.0)).bg(accent_col),
+        SharedString::from(format!("toast-bar-{}", toast.id)),
+        4000,
+    );
+
     let banner = div()
-        .px(px(14.0))
-        .py(px(10.0))
-        .rounded(theme::radius_lg())
-        .bg(bg_col)
+        .min_w(px(290.0))
+        .max_w(px(420.0))
+        .rounded(px(14.0))
+        .bg(theme::surface())
         .border_1()
-        .border_color(accent_col)
+        .border_color(border_col)
+        .shadow(toast_shadow())
+        .overflow_hidden()
         .flex()
-        .items_center()
-        .gap(px(10.0))
+        .flex_col()
         .child(
             div()
-                .text_size(px(11.0))
-                .font_weight(FontWeight::BOLD)
-                .text_color(accent_col)
-                .child(label),
+                .px(px(14.0))
+                .py(px(12.0))
+                .flex()
+                .items_start()
+                .gap(px(11.0))
+                .child(
+                    div()
+                        .w(px(26.0))
+                        .h(px(26.0))
+                        .mt(px(1.0))
+                        .flex_shrink_0()
+                        .rounded(theme::radius_md())
+                        .bg(badge_bg)
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(12.5))
+                        .font_weight(FontWeight::BOLD)
+                        .text_color(accent_col)
+                        .child(icon),
+                )
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.0))
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme::heading())
+                                .child(heading),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .text_color(theme::muted())
+                                .child(SharedString::from(toast.text.clone())),
+                        ),
+                )
+                .child(
+                    div()
+                        .id(SharedString::from(format!("toast-close-{}", toast.id)))
+                        .w(px(22.0))
+                        .h(px(22.0))
+                        .flex_shrink_0()
+                        .rounded(theme::radius_sm())
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(px(11.5))
+                        .text_color(theme::subtle())
+                        .hover(|s| s.bg(theme::surface_hover()).text_color(theme::heading()))
+                        .cursor_pointer()
+                        .on_click(on_dismiss)
+                        .child("✕"),
+                ),
         )
         .child(
             div()
-                .text_size(px(13.0))
-                .text_color(theme::text())
-                .child(SharedString::from(toast.text.clone())),
+                .w_full()
+                .h(px(2.0))
+                .bg(theme::inset_panel())
+                .child(progress),
         );
 
-    animations::fade_up(banner, id, 220, 8.0).into_any_element()
+    animations::fade_up(banner, id, 220, 10.0).into_any_element()
 }
 
 pub fn undo_toast_banner(
@@ -59,27 +163,25 @@ pub fn undo_toast_banner(
     on_undo: impl Fn(&ClickEvent, &mut Window, &mut gpui::App) + 'static,
 ) -> gpui::AnyElement {
     let bar = animations::shrink_bar(
-        div()
-            .h(px(3.0))
-            .rounded(theme::radius_full())
-            .bg(theme::danger()),
+        div().h(px(2.0)).bg(theme::danger()),
         SharedString::from(format!("undo-bar-{seq}")),
         3000,
     );
 
     let inner = div()
-        .w(px(360.0))
-        .rounded(theme::radius_lg())
-        .bg(theme::surface_2())
+        .w(px(370.0))
+        .rounded(px(14.0))
+        .bg(theme::surface())
         .border_1()
         .border_color(theme::danger_border())
+        .shadow(toast_shadow())
         .overflow_hidden()
         .flex()
         .flex_col()
         .child(
             div()
                 .px(px(14.0))
-                .py(px(10.0))
+                .py(px(12.0))
                 .flex()
                 .items_center()
                 .justify_between()
@@ -87,20 +189,42 @@ pub fn undo_toast_banner(
                 .child(
                     div()
                         .flex()
-                        .flex_col()
-                        .gap(px(2.0))
+                        .items_center()
+                        .gap(px(11.0))
                         .min_w_0()
                         .child(
                             div()
-                                .text_size(px(13.0))
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(theme::heading())
-                                .truncate()
-                                .child(label.into()),
+                                .w(px(26.0))
+                                .h(px(26.0))
+                                .flex_shrink_0()
+                                .rounded(theme::radius_md())
+                                .bg(theme::danger_bg())
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(theme::danger())
+                                .child("!"),
                         )
-                        .child(div().text_size(px(11.5)).text_color(theme::muted()).child(
-                            SharedString::from(format!("Deleting in {remaining_secs}s...")),
-                        )),
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.0))
+                                .min_w_0()
+                                .child(
+                                    div()
+                                        .text_size(px(12.5))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(theme::heading())
+                                        .truncate()
+                                        .child(label.into()),
+                                )
+                                .child(div().text_size(px(11.5)).text_color(theme::muted()).child(
+                                    SharedString::from(format!("Deleting in {remaining_secs}s...")),
+                                )),
+                        ),
                 )
                 .child(
                     button(
@@ -116,7 +240,7 @@ pub fn undo_toast_banner(
         .child(
             div()
                 .w_full()
-                .h(px(3.0))
+                .h(px(2.0))
                 .bg(theme::inset_panel())
                 .child(bar),
         );
@@ -124,7 +248,7 @@ pub fn undo_toast_banner(
     animations::fade_up(
         inner,
         SharedString::from(format!("undo-toast-{seq}")),
-        200,
+        220,
         10.0,
     )
     .into_any_element()
