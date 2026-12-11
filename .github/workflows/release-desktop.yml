@@ -55,7 +55,7 @@ jobs:
             asset_name: comet-desktop-linux-x86_64
             archive_ext: tar.gz
           - label: macOS (Apple Silicon)
-            os: macos-14
+            os: macos-latest
             target: aarch64-apple-darwin
             asset_name: comet-desktop-macos-aarch64
             archive_ext: tar.gz
