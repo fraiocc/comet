@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { projects, targets } from "@/db/schema";
 import { authenticateCliRequest } from "@/lib/auth";
 import { decryptSecret } from "@/lib/crypto";
+import { getValidGithubToken } from "@/lib/github-auth";
 
 export async function GET(req: NextRequest) {
   const user = await authenticateCliRequest(req.headers.get("authorization"));
@@ -17,9 +18,7 @@ export async function GET(req: NextRequest) {
     .from(projects)
     .where(eq(projects.userId, user.id));
 
-  const githubToken = user.encryptedGithubToken
-    ? decryptSecret(user.encryptedGithubToken)
-    : null;
+  const githubToken = await getValidGithubToken(user);
 
   if (userProjects.length === 0) {
     return NextResponse.json({ projects: [], githubToken });

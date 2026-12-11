@@ -1,3 +1,10 @@
+export class GitHubAuthError extends Error {
+  constructor(message = "GitHub token is expired or invalid") {
+    super(message);
+    this.name = "GitHubAuthError";
+  }
+}
+
 export interface GitHubRepoSummary {
   id: number;
   name: string;
@@ -61,6 +68,9 @@ export async function fetchUserRepos(token: string): Promise<GitHubRepoSummary[]
     }).catch(() => null),
   ]);
 
+  if (reposResp.status === 401) {
+    throw new GitHubAuthError();
+  }
   if (!reposResp.ok) {
     throw new Error(`GitHub API error (${reposResp.status})`);
   }
@@ -128,6 +138,9 @@ export async function fetchRepoReleases(
     { headers, cache: "no-store" },
   );
 
+  if (resp.status === 401) {
+    throw new GitHubAuthError();
+  }
   if (resp.status === 404) {
     return [];
   }

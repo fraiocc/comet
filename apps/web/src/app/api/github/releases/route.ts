@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { getSessionUser } from "@/lib/auth";
-import { decryptSecret } from "@/lib/crypto";
-import { fetchRepoReleases } from "@/lib/github";
+import { GitHubAuthError, fetchRepoReleases } from "@/lib/github";
+import { withFreshGithubToken } from "@/lib/github-auth";
 
 export async function GET(req: NextRequest) {
   const user = await getSessionUser();
@@ -16,10 +16,22 @@ export async function GET(req: NextRequest) {
   }
 
   try {
-    const token = user.encryptedGithubToken ? decryptSecret(user.encryptedGithubToken) : null;
-    const releases = await fetchRepoReleases(repo, token);
+    const releases = user.encryptedGithubToken
+      ? await withFreshGithubToken(user, (token) => fetchRepoReleases(repo, token))
+      : await fetchRepoReleases(repo, null);
     return NextResponse.json({ releases });
-  } catch {
+  } catch (err) {
+    if (err instanceof GitHubAuthError) {
+      try {
+        const publicReleases = await fetchRepoReleases(repo, null);
+        return NextResponse.json({ releases: publicReleases });
+      } catch {
+        return NextResponse.json(
+          { error: "GitHub token expired. Please reconnect GitHub.", code: "github_expired" },
+          { status: 401 },
+        );
+      }
+    }
     return NextResponse.json({ error: "Failed to load releases from GitHub" }, { status: 502 });
   }
 }

@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { createSessionCookie, getSessionUser } from "@/lib/auth";
-import { encryptSecret } from "@/lib/crypto";
+import { encodeGithubTokenPayload } from "@/lib/github-auth";
 
 interface GitHubUser {
   id: number;
@@ -40,12 +40,20 @@ export async function GET(req: NextRequest) {
     }),
   });
 
-  const tokenData = (await tokenResp.json()) as { access_token?: string };
+  const tokenData = (await tokenResp.json()) as {
+    access_token?: string;
+    refresh_token?: string;
+    expires_in?: number;
+  };
   if (!tokenData.access_token) {
     return NextResponse.redirect(`${appUrl}/login?error=oauth_token`);
   }
 
-  const encryptedGithubToken = encryptSecret(tokenData.access_token);
+  const encryptedGithubToken = encodeGithubTokenPayload({
+    accessToken: tokenData.access_token,
+    refreshToken: tokenData.refresh_token,
+    expiresIn: tokenData.expires_in,
+  });
 
   const userResp = await fetch("https://api.github.com/user", {
     headers: {
