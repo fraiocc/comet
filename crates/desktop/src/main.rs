@@ -10,6 +10,7 @@ mod state;
 mod theme;
 mod updater;
 mod views;
+mod web_auth;
 
 use gpui::{App, AppContext, Bounds, TitlebarOptions, WindowBounds, WindowOptions, px, size};
 

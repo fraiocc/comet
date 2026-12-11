@@ -7,6 +7,7 @@ use crate::components::ToastKind;
 use crate::route::Route;
 use crate::runtime::spawn_tokio;
 use crate::updater;
+use crate::web_auth;
 
 use super::CometApp;
 
@@ -206,6 +207,50 @@ impl CometApp {
         .detach();
     }
 
+    pub fn start_browser_auth(&mut self, cx: &mut Context<Self>) {
+        if self.auth_loading || self.web_auth_waiting {
+            return;
+        }
+        self.auth_error = None;
+        self.web_auth_waiting = true;
+        let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel();
+        self.web_auth_cancel = Some(cancel_tx);
+        cx.notify();
+
+        let api_url = self.api_url.clone();
+        let rx = spawn_tokio(async move { web_auth::run_browser_login(api_url, cancel_rx).await });
+
+        cx.spawn(async move |this, cx| {
+            let Ok(res) = rx.await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.web_auth_waiting = false;
+                this.web_auth_cancel = None;
+                match res {
+                    Ok(token) => {
+                        this.connect_with_token(token, cx);
+                    }
+                    Err(err) => {
+                        if err != "Browser sign-in cancelled." {
+                            this.auth_error = Some(err);
+                        }
+                        cx.notify();
+                    }
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub fn cancel_browser_auth(&mut self, cx: &mut Context<Self>) {
+        if let Some(tx) = self.web_auth_cancel.take() {
+            let _ = tx.send(());
+        }
+        self.web_auth_waiting = false;
+        cx.notify();
+    }
+
     pub fn submit_auth_token(&mut self, cx: &mut Context<Self>) {
         if self.auth_loading {
             return;
@@ -214,6 +259,13 @@ impl CometApp {
         if raw_token.is_empty() {
             self.auth_error = Some("Please paste your Comet CLI token first.".to_string());
             cx.notify();
+            return;
+        }
+        self.connect_with_token(raw_token, cx);
+    }
+
+    pub(super) fn connect_with_token(&mut self, raw_token: String, cx: &mut Context<Self>) {
+        if self.auth_loading {
             return;
         }
 
