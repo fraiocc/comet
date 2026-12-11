@@ -21,7 +21,11 @@ export async function GET(req: NextRequest) {
 
   const store = await cookies();
   const expectedState = store.get("comet_oauth_state")?.value;
+  const rawNext = store.get("comet_oauth_next")?.value;
   store.delete("comet_oauth_state");
+  store.delete("comet_oauth_next");
+  const redirectPath =
+    rawNext && rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/dashboard";
 
   if (!code || !state || state !== expectedState) {
     return NextResponse.redirect(`${appUrl}/login?error=oauth_state`);
@@ -89,7 +93,7 @@ export async function GET(req: NextRequest) {
         avatarUrl: ghUser.avatar_url,
       })
       .where(eq(users.id, currentUser.id));
-    return NextResponse.redirect(`${appUrl}/dashboard`);
+    return NextResponse.redirect(`${appUrl}${redirectPath}`);
   }
 
   let userId: string;
@@ -137,5 +141,5 @@ export async function GET(req: NextRequest) {
   }
 
   await createSessionCookie(userId);
-  return NextResponse.redirect(`${appUrl}/dashboard`);
+  return NextResponse.redirect(`${appUrl}${redirectPath}`);
 }

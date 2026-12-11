@@ -16,6 +16,7 @@ import { CLI_VERSION } from "@/lib/version";
 interface AuthFormProps {
   mode: "login" | "register";
   initialError?: string | null;
+  nextPath?: string;
 }
 
 interface AuthFieldErrors {
@@ -35,7 +36,14 @@ function inputClass(hasError: boolean): string {
   ].join(" ");
 }
 
-export function AuthForm({ mode, initialError }: AuthFormProps) {
+export function AuthForm({ mode, initialError, nextPath = "/dashboard" }: AuthFormProps) {
+  const safeNext = nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/dashboard";
+  const githubHref =
+    safeNext !== "/dashboard"
+      ? `/api/auth/github?next=${encodeURIComponent(safeNext)}`
+      : "/api/auth/github";
+  const switchQuery =
+    safeNext !== "/dashboard" ? `?next=${encodeURIComponent(safeNext)}` : "";
   const t = useTranslations("auth");
   const tApp = useTranslations("app");
   const tVal = useTranslations("validation");
@@ -100,7 +108,7 @@ export function AuthForm({ mode, initialError }: AuthFormProps) {
         return;
       }
 
-      router.push("/dashboard");
+      router.push(safeNext);
       router.refresh();
     } finally {
       setSubmitting(false);
@@ -130,7 +138,7 @@ export function AuthForm({ mode, initialError }: AuthFormProps) {
 
           <div className="mt-7">
             <LinkButton
-              href="/api/auth/github"
+              href={githubHref}
               external
               variant="secondary"
               size="md"
@@ -221,14 +229,14 @@ export function AuthForm({ mode, initialError }: AuthFormProps) {
             {mode === "register" ? (
               <>
                 {t("haveAccount")}{" "}
-                <Link href="/login" className="font-medium text-white hover:underline">
+                <Link href={`/login${switchQuery}`} className="font-medium text-white hover:underline">
                   {t("signInSubmit")}
                 </Link>
               </>
             ) : (
               <>
                 {t("noAccount")}{" "}
-                <Link href="/register" className="font-medium text-white hover:underline">
+                <Link href={`/register${switchQuery}`} className="font-medium text-white hover:underline">
                   {t("registerSubmit")}
                 </Link>
               </>

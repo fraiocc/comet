@@ -75,6 +75,19 @@
     "haveAccount": "Already have an account?",
     "githubNotConfigured": "GitHub OAuth is not configured on this server yet."
   },
+  "desktopAuth": {
+    "title": "Open in Comet Desktop",
+    "subtitle": "You are already signed in on the web. Confirm below to connect Comet Desktop to your account.",
+    "signedInBadge": "Signed in",
+    "openInComet": "Open with Comet",
+    "opening": "Opening Comet Desktop...",
+    "switchAccount": "Sign in with a different account",
+    "switching": "Signing out...",
+    "authorizeFailed": "Could not authorize Comet Desktop. Please try again.",
+    "invalidTitle": "Invalid sign-in link",
+    "invalidDesc": "Start sign-in from the Comet Desktop app to get a valid authorization link.",
+    "backToDashboard": "Back to Dashboard"
+  },
   "dashboard": {
     "title": "Workspace",
     "subtitle": "Repositories and publishing targets synced with your CLI.",
