@@ -16,6 +16,18 @@ pub struct DesktopUpdate {
     pub download_url: String,
 }
 
+#[derive(Debug, Clone)]
+pub enum UpdateProgress {
+    Downloading {
+        downloaded: u64,
+        total: Option<u64>,
+        percent: f32,
+    },
+    Installing,
+    Done(PathBuf),
+    Failed(String),
+}
+
 #[derive(Deserialize)]
 struct GitHubRelease {
     tag_name: String,
@@ -216,7 +228,25 @@ pub async fn check_for_update(force: bool) -> Result<Option<DesktopUpdate>, Stri
     }))
 }
 
-pub async fn download_and_install(update: &DesktopUpdate) -> Result<PathBuf, String> {
+pub async fn download_and_install_stream(
+    update: &DesktopUpdate,
+    tx: tokio::sync::mpsc::UnboundedSender<UpdateProgress>,
+) {
+    let result = download_and_install_inner(update, &tx).await;
+    match result {
+        Ok(path) => {
+            let _ = tx.send(UpdateProgress::Done(path));
+        }
+        Err(err) => {
+            let _ = tx.send(UpdateProgress::Failed(err));
+        }
+    }
+}
+
+async fn download_and_install_inner(
+    update: &DesktopUpdate,
+    tx: &tokio::sync::mpsc::UnboundedSender<UpdateProgress>,
+) -> Result<PathBuf, String> {
     let current_exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let staged = staging_path(&current_exe);
     let backup = backup_path(&current_exe);
@@ -228,7 +258,7 @@ pub async fn download_and_install(update: &DesktopUpdate) -> Result<PathBuf, Str
         .build()
         .map_err(|e| e.to_string())?;
 
-    let resp = client
+    let mut resp = client
         .get(&update.download_url)
         .send()
         .await
@@ -238,15 +268,45 @@ pub async fn download_and_install(update: &DesktopUpdate) -> Result<PathBuf, Str
         return Err(format!("Download returned HTTP {}", resp.status()));
     }
 
-    let bytes = resp
-        .bytes()
+    let total = resp.content_length();
+    let mut bytes = Vec::with_capacity(total.unwrap_or(0) as usize);
+    let mut downloaded: u64 = 0;
+    let mut last_emitted_pct: i32 = -1;
+
+    let _ = tx.send(UpdateProgress::Downloading {
+        downloaded: 0,
+        total,
+        percent: 0.0,
+    });
+
+    while let Some(chunk) = resp
+        .chunk()
         .await
-        .map_err(|e| format!("Failed reading update binary: {e}"))?;
+        .map_err(|e| format!("Failed reading update binary: {e}"))?
+    {
+        bytes.extend_from_slice(&chunk);
+        downloaded += chunk.len() as u64;
+
+        let percent = total
+            .filter(|&t| t > 0)
+            .map(|t| (downloaded as f32 / t as f32).clamp(0.0, 1.0))
+            .unwrap_or(0.0);
+        let pct_int = (percent * 100.0).round() as i32;
+        if pct_int != last_emitted_pct || downloaded == total.unwrap_or(0) {
+            last_emitted_pct = pct_int;
+            let _ = tx.send(UpdateProgress::Downloading {
+                downloaded,
+                total,
+                percent,
+            });
+        }
+    }
 
     if bytes.is_empty() {
         return Err("Downloaded update binary was empty".to_string());
     }
 
+    let _ = tx.send(UpdateProgress::Installing);
     fs::write(&staged, &bytes).map_err(|e| format!("Failed writing staged binary: {e}"))?;
 
     #[cfg(unix)]

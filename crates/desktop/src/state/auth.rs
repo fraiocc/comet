@@ -5,11 +5,11 @@ use gpui::Context;
 
 use crate::components::ToastKind;
 use crate::route::Route;
-use crate::runtime::spawn_tokio;
-use crate::updater;
+use crate::runtime::{spawn_tokio, spawn_tokio_stream};
+use crate::updater::{self, UpdateProgress};
 use crate::web_auth;
 
-use super::CometApp;
+use super::{CometApp, format_bytes};
 
 pub(super) fn fallback_minecraft_meta() -> MinecraftMeta {
     MinecraftMeta {
@@ -177,32 +177,59 @@ impl CometApp {
             return;
         };
         self.updating_app = true;
-        self.notify_toast(
-            ToastKind::Info,
-            format!("Downloading Comet Desktop v{}...", update.version),
-            cx,
-        );
+        self.update_progress = Some(0.0);
+        self.update_detail = Some("Connecting...".to_string());
         cx.notify();
 
-        let rx = spawn_tokio(async move { updater::download_and_install(&update).await });
+        let mut rx = spawn_tokio_stream(move |tx| {
+            Box::pin(async move {
+                updater::download_and_install_stream(&update, tx).await;
+            })
+        });
+
         cx.spawn(async move |this, cx| {
-            let Ok(res) = rx.await else {
-                return;
-            };
-            let _ = this.update(cx, |this, cx| {
-                this.updating_app = false;
-                match res {
-                    Ok(exe_path) => {
-                        if let Err(err) = updater::relaunch_and_exit(&exe_path) {
-                            this.notify_toast(ToastKind::Error, err, cx);
+            while let Some(ev) = rx.recv().await {
+                let _ = this.update(cx, |this, cx| {
+                    match ev {
+                        UpdateProgress::Downloading {
+                            downloaded,
+                            total,
+                            percent,
+                        } => {
+                            this.update_progress = Some(percent);
+                            this.update_detail = Some(match total {
+                                Some(t) if t > 0 => {
+                                    format!("{} / {}", format_bytes(downloaded), format_bytes(t))
+                                }
+                                _ => format_bytes(downloaded),
+                            });
+                        }
+                        UpdateProgress::Installing => {
+                            this.update_progress = Some(1.0);
+                            this.update_detail = Some("Installing & restarting...".to_string());
+                        }
+                        UpdateProgress::Done(exe_path) => {
+                            this.updating_app = false;
+                            if let Err(err) = updater::relaunch_and_exit(&exe_path) {
+                                this.update_progress = None;
+                                this.update_detail = None;
+                                this.notify_toast(ToastKind::Error, err, cx);
+                            }
+                        }
+                        UpdateProgress::Failed(err) => {
+                            this.updating_app = false;
+                            this.update_progress = None;
+                            this.update_detail = None;
+                            this.notify_toast(
+                                ToastKind::Error,
+                                format!("Update failed: {err}"),
+                                cx,
+                            );
                         }
                     }
-                    Err(err) => {
-                        this.notify_toast(ToastKind::Error, format!("Update failed: {err}"), cx);
-                    }
-                }
-                cx.notify();
-            });
+                    cx.notify();
+                });
+            }
         })
         .detach();
     }

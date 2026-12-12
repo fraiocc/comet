@@ -1,7 +1,7 @@
 use comet_core::ProjectConfig;
-use gpui::{Context, FontWeight, SharedString, div, prelude::*, px};
+use gpui::{Context, FontWeight, SharedString, div, prelude::*, px, relative};
 
-use crate::components::{comet_logo, status_dot};
+use crate::components::status_dot;
 use crate::route::{Route, ToolTab};
 use crate::state::CometApp;
 use crate::theme;
@@ -31,51 +31,6 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
         .border_color(theme::border_subtle())
         .flex()
         .flex_col()
-        .child(
-            div()
-                .h(px(theme::HEADER_HEIGHT))
-                .px(px(18.0))
-                .border_b_1()
-                .border_color(theme::border_subtle())
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(10.0))
-                        .child(comet_logo(26.0))
-                        .child(
-                            div()
-                                .text_size(px(15.5))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(theme::heading())
-                                .child("Comet"),
-                        ),
-                )
-                .child(
-                    div()
-                        .id("sidebar-version-badge")
-                        .px(px(7.0))
-                        .py(px(2.0))
-                        .rounded(theme::radius_full())
-                        .bg(theme::surface_2())
-                        .hover(|s| s.bg(theme::surface_hover()))
-                        .cursor_pointer()
-                        .text_size(px(10.5))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme::muted())
-                        .on_click(cx.listener(|this, _ev, _window, cx| {
-                            this.check_for_updates(true, cx);
-                        }))
-                        .child(if app.checking_updates {
-                            SharedString::from("...")
-                        } else {
-                            SharedString::from(theme::APP_VERSION)
-                        }),
-                ),
-        )
         .child(
             div()
                 .p(px(12.0))
@@ -228,42 +183,118 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
         .when_some(app.available_update.as_ref(), |el, update| {
             let version = update.version.clone();
             let updating = app.updating_app;
+            let pct = app.update_progress.unwrap_or(0.0).clamp(0.0, 1.0);
+            let pct_label = format!("{}%", (pct * 100.0).round() as u32);
+            let detail = app
+                .update_detail
+                .clone()
+                .unwrap_or_else(|| "Ready to install".to_string());
+
             el.child(
-                div().px(px(12.0)).pb(px(8.0)).child(
+                div().px(px(12.0)).pb(px(10.0)).child(
                     div()
-                        .id("sidebar-update-btn")
-                        .px(px(12.0))
-                        .py(px(9.0))
+                        .p(px(11.0))
                         .rounded(theme::radius_lg())
-                        .bg(theme::accent_soft())
+                        .bg(theme::surface())
                         .border_1()
-                        .border_color(theme::accent())
-                        .hover(|s| s.bg(theme::primary_blue()))
-                        .cursor_pointer()
+                        .border_color(if updating {
+                            theme::accent()
+                        } else {
+                            theme::border_card()
+                        })
                         .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(8.0))
-                        .on_click(cx.listener(|this, _ev, _window, cx| {
-                            this.install_available_update(cx);
-                        }))
+                        .flex_col()
+                        .gap(px(9.0))
                         .child(
                             div()
-                                .text_size(px(12.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(theme::heading())
+                                .flex()
+                                .items_center()
+                                .justify_between()
+                                .gap(px(8.0))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .gap(px(8.0))
+                                        .min_w_0()
+                                        .child(status_dot(
+                                            "sidebar-update-dot",
+                                            theme::accent(),
+                                            true,
+                                        ))
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_col()
+                                                .min_w_0()
+                                                .child(
+                                                    div()
+                                                        .text_size(px(12.0))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(theme::heading())
+                                                        .truncate()
+                                                        .child(SharedString::from(if updating {
+                                                            format!("Updating v{version}")
+                                                        } else {
+                                                            format!("Update v{version}")
+                                                        })),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_size(px(10.5))
+                                                        .text_color(theme::muted())
+                                                        .truncate()
+                                                        .child(SharedString::from(detail)),
+                                                ),
+                                        ),
+                                )
                                 .child(if updating {
-                                    SharedString::from("Updating...")
+                                    div()
+                                        .px(px(7.0))
+                                        .py(px(2.0))
+                                        .rounded(theme::radius_full())
+                                        .bg(theme::accent_soft())
+                                        .text_size(px(11.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(theme::accent_bright())
+                                        .child(SharedString::from(pct_label))
+                                        .into_any_element()
                                 } else {
-                                    SharedString::from(format!("Update to v{version}"))
+                                    div()
+                                        .id("sidebar-update-btn")
+                                        .px(px(10.0))
+                                        .py(px(5.0))
+                                        .rounded(theme::radius_full())
+                                        .bg(theme::primary_blue())
+                                        .hover(|s| s.bg(theme::primary_blue_hover()))
+                                        .cursor_pointer()
+                                        .text_size(px(11.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(theme::heading())
+                                        .on_click(cx.listener(|this, _ev, _window, cx| {
+                                            this.install_available_update(cx);
+                                        }))
+                                        .child("Install")
+                                        .into_any_element()
                                 }),
                         )
-                        .child(
-                            div()
-                                .text_size(px(11.0))
-                                .text_color(theme::accent_bright())
-                                .child(if updating { "..." } else { "Install" }),
-                        ),
+                        .when(updating, |card| {
+                            card.child(
+                                div()
+                                    .w_full()
+                                    .h(px(4.0))
+                                    .rounded(theme::radius_full())
+                                    .bg(theme::inset_panel())
+                                    .overflow_hidden()
+                                    .child(
+                                        div()
+                                            .h_full()
+                                            .w(relative(pct.max(0.04)))
+                                            .rounded(theme::radius_full())
+                                            .bg(theme::primary_blue()),
+                                    ),
+                            )
+                        }),
                 ),
             )
         })
