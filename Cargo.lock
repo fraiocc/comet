@@ -842,7 +842,7 @@ dependencies = [
 
 [[package]]
 name = "comet-desktop"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "anyhow",
  "comet-core",
@@ -862,7 +862,7 @@ dependencies = [
 
 [[package]]
 name = "comet-installer"
-version = "0.1.4"
+version = "0.1.5"
 dependencies = [
  "gpui",
  "gpui_platform",
