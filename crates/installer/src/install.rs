@@ -18,7 +18,9 @@ const EMBEDDED_DESKTOP: Option<&[u8]> = None;
 #[derive(Debug, Clone)]
 pub struct InstallOptions {
     pub install_dir: PathBuf,
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub create_desktop_shortcut: bool,
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub create_start_menu_shortcut: bool,
     pub launch_after_install: bool,
 }
