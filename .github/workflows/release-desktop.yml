@@ -32,6 +32,8 @@ jobs:
           components: clippy, rustfmt
 
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
 
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -76,6 +78,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: desktop-release-${{ matrix.target }}
+          cache-on-failure: true
 
       - name: Build desktop release binary
         run: cargo build --release --locked -p comet-desktop --target ${{ matrix.target }}
