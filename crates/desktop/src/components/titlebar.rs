@@ -1,5 +1,5 @@
 use gpui::{
-    Context, FontWeight, SharedString, Window, WindowControlArea, div, prelude::*, px, rgba,
+    Context, FontWeight, SharedString, Window, WindowControlArea, div, prelude::*, px, rgba, svg,
 };
 
 use crate::components::comet_logo;
@@ -102,36 +102,48 @@ pub fn render_titlebar(
                 .child(
                     div()
                         .id("win-btn-min")
-                        .w(px(44.0))
+                        .w(px(46.0))
                         .h_full()
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_size(px(12.0))
                         .text_color(theme::muted())
                         .hover(|s| s.bg(theme::surface_hover()).text_color(theme::heading()))
                         .cursor_pointer()
                         .on_click(|_ev, window, _cx| {
                             window.minimize_window();
                         })
-                        .child("─"),
+                        .child(
+                            svg()
+                                .path("icons/win-minimize.svg")
+                                .size(px(14.0))
+                                .text_color(theme::text()),
+                        ),
                 )
                 .child(
                     div()
                         .id("win-btn-max")
-                        .w(px(44.0))
+                        .w(px(46.0))
                         .h_full()
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_size(px(11.5))
                         .text_color(theme::muted())
                         .hover(|s| s.bg(theme::surface_hover()).text_color(theme::heading()))
                         .cursor_pointer()
                         .on_click(|_ev, window, _cx| {
                             window.zoom_window();
                         })
-                        .child(if is_maximized { "❐" } else { "□" }),
+                        .child(
+                            svg()
+                                .path(if is_maximized {
+                                    "icons/win-restore.svg"
+                                } else {
+                                    "icons/win-maximize.svg"
+                                })
+                                .size(px(14.0))
+                                .text_color(theme::text()),
+                        ),
                 )
                 .child(
                     div()
@@ -141,14 +153,18 @@ pub fn render_titlebar(
                         .flex()
                         .items_center()
                         .justify_center()
-                        .text_size(px(12.0))
                         .text_color(theme::muted())
-                        .hover(|s| s.bg(rgba(0xf43f5e38)).text_color(theme::danger()))
+                        .hover(|s| s.bg(rgba(0xe81123cc)).text_color(theme::heading()))
                         .cursor_pointer()
                         .on_click(|_ev, window, _cx| {
                             window.remove_window();
                         })
-                        .child("✕"),
+                        .child(
+                            svg()
+                                .path("icons/win-close.svg")
+                                .size(px(14.0))
+                                .text_color(theme::text()),
+                        ),
                 ),
         )
 }
