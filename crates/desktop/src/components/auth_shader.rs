@@ -8,9 +8,9 @@ use gpui::{
 use image::{Frame, RgbaImage};
 use smallvec::smallvec;
 
-const TEX_W: u32 = 192;
-const TEX_H: u32 = 112;
-const FRAME_INTERVAL: Duration = Duration::from_millis(42);
+const TEX_W: u32 = 160;
+const TEX_H: u32 = 96;
+const FRAME_INTERVAL: Duration = Duration::from_millis(66);
 
 struct Star {
     u: f32,
@@ -90,16 +90,8 @@ impl Render for AuthAtmosphere {
                         for &(u, v, radius, alpha) in &stars {
                             let sx = ox + u * w;
                             let sy = oy + v * h;
-                            let glow_r = radius * 3.0;
-                            let glow_a = ((alpha * 0.24) * 255.0) as u32;
                             let core_a = (alpha * 255.0) as u32;
 
-                            window.paint_quad(paint_quad_circle(
-                                sx - glow_r,
-                                sy - glow_r,
-                                glow_r * 2.0,
-                                0xcdeaff00 | glow_a,
-                            ));
                             window.paint_quad(paint_quad_circle(
                                 sx - radius,
                                 sy - radius,
@@ -134,12 +126,12 @@ fn build_stars() -> Vec<Star> {
         let u = fract_sin(fi * 12.9898 + 4.1414);
         let v = fract_sin(fi * 78.233 + 19.731);
         let r_sel = fract_sin(fi * 39.425 + 7.123);
-        let radius = if r_sel > 0.86 {
-            1.65
+        let radius = if r_sel > 0.88 {
+            1.35
         } else if r_sel > 0.5 {
-            1.15
+            1.0
         } else {
-            0.85
+            0.75
         };
         let speed = 0.7 + fract_sin(fi * 53.17 + 1.9) * 1.9;
         let phase = fract_sin(fi * 91.7 + 3.3) * std::f32::consts::TAU;
