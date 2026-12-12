@@ -17,6 +17,7 @@ use gpui::{
     ClipboardItem, Context, Entity, KeyDownEvent, Subscription, Window, div, prelude::*, px,
 };
 
+use crate::components::auth_shader::AuthAtmosphere;
 use crate::components::sidebar::render_sidebar;
 use crate::components::{
     InputEvent, TextInput, ToastKind, ToastMessage, toast_banner, undo_toast_banner,
@@ -92,6 +93,7 @@ pub struct CometApp {
     pub checking_updates: bool,
     pub updating_app: bool,
 
+    pub auth_shader: Entity<AuthAtmosphere>,
     pub auth_token_input: Entity<TextInput>,
     pub auth_loading: bool,
     pub auth_error: Option<String>,
@@ -161,6 +163,7 @@ pub struct CometApp {
 
 impl CometApp {
     pub fn new(cx: &mut Context<Self>) -> Self {
+        let auth_shader = cx.new(AuthAtmosphere::new);
         let auth_token_input =
             cx.new(|cx| TextInput::new(cx, "Paste your Comet CLI token (cmt_...)", true));
         let overview_search =
@@ -275,6 +278,7 @@ impl CometApp {
             checking_updates: false,
             updating_app: false,
 
+            auth_shader,
             auth_token_input,
             auth_loading: false,
             auth_error: None,

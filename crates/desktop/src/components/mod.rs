@@ -1,3 +1,4 @@
+pub mod auth_shader;
 pub mod badge;
 pub mod button;
 pub mod input;

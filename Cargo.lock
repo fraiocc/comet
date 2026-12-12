@@ -842,16 +842,18 @@ dependencies = [
 
 [[package]]
 name = "comet-desktop"
-version = "0.1.2"
+version = "0.1.3"
 dependencies = [
  "anyhow",
  "comet-core",
  "gpui",
  "gpui_platform",
+ "image",
  "reqwest",
  "rfd",
  "serde",
  "serde_json",
+ "smallvec",
  "tokio",
  "tracing",
  "tracing-subscriber",

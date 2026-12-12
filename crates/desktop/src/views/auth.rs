@@ -1,4 +1,4 @@
-use gpui::{Context, FontWeight, SharedString, div, prelude::*, px};
+use gpui::{BoxShadow, Context, FontWeight, SharedString, div, hsla, point, prelude::*, px, rgba};
 
 use crate::animations;
 use crate::components::{ButtonSize, ButtonVariant, button, card, comet_logo, inset_panel};
@@ -15,6 +15,15 @@ pub fn render_auth(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEleme
         .w(px(460.0))
         .p(px(28.0))
         .rounded(theme::radius_2xl())
+        .bg(rgba(0x111017e0))
+        .border_color(rgba(0xffffff1c))
+        .shadow(vec![BoxShadow {
+            color: hsla(0.0, 0.0, 0.0, 0.55),
+            offset: point(px(0.0), px(18.0)),
+            blur_radius: px(42.0),
+            spread_radius: px(-8.0),
+            inset: false,
+        }])
         .flex()
         .flex_col()
         .gap(px(18.0))
@@ -170,9 +179,17 @@ pub fn render_auth(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEleme
     div()
         .size_full()
         .bg(theme::bg())
-        .flex()
-        .items_center()
-        .justify_center()
-        .p(px(24.0))
-        .child(animations::fade_up(auth_card, "auth-card-enter", 420, 14.0))
+        .relative()
+        .overflow_hidden()
+        .child(div().absolute().inset_0().child(app.auth_shader.clone()))
+        .child(
+            div()
+                .relative()
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_center()
+                .p(px(24.0))
+                .child(animations::fade_up(auth_card, "auth-card-enter", 420, 14.0)),
+        )
 }
