@@ -80,13 +80,22 @@ jobs:
       - name: Build desktop release binary
         run: cargo build --release --locked -p comet-desktop --target ${{ matrix.target }}
 
+      - name: Build Windows Setup installer (bundled offline)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $env:COMET_DESKTOP_BIN = (Resolve-Path "target/${{ matrix.target }}/release/comet-desktop.exe").Path
+          cargo build --release --locked -p comet-installer --target ${{ matrix.target }}
+
       - name: Package Windows artifacts
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           $bin = "target/${{ matrix.target }}/release/comet-desktop.exe"
+          $setup = "target/${{ matrix.target }}/release/comet-setup.exe"
           Copy-Item $bin "dist/${{ matrix.asset_name }}"
+          Copy-Item $setup "dist/Comet-Setup.exe"
           Compress-Archive -Path $bin -DestinationPath "dist/comet-desktop-windows-x86_64.zip" -Force
           $files = Get-ChildItem dist -File | Where-Object { $_.Extension -in ".exe", ".zip" }
           $sums = foreach ($f in $files) {

@@ -24,8 +24,8 @@ const PLATFORMS: PlatformOption[] = [
   {
     id: "windows",
     label: "Windows",
-    arch: "x86_64 · .exe",
-    file: "comet-desktop-windows-x86_64.exe",
+    arch: "x86_64 · Setup .exe",
+    file: "Comet-Setup.exe",
   },
   {
     id: "linux",
