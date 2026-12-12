@@ -34,7 +34,7 @@ fn main() {
             window_min_size: Some(size(px(960.0), px(640.0))),
             titlebar: Some(TitlebarOptions {
                 title: Some("Comet".into()),
-                appears_transparent: false,
+                appears_transparent: true,
                 traffic_light_position: None,
             }),
             ..Default::default()

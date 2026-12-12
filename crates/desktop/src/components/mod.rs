@@ -7,6 +7,7 @@ pub mod modal;
 pub mod progress;
 pub mod sidebar;
 pub mod surface;
+pub mod titlebar;
 pub mod toast;
 
 pub use badge::{BadgeTone, badge, target_badge};

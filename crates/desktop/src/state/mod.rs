@@ -19,6 +19,7 @@ use gpui::{
 
 use crate::components::auth_shader::AuthAtmosphere;
 use crate::components::sidebar::render_sidebar;
+use crate::components::titlebar::render_titlebar;
 use crate::components::{
     InputEvent, TextInput, ToastKind, ToastMessage, toast_banner, undo_toast_banner,
 };
@@ -92,6 +93,8 @@ pub struct CometApp {
     pub available_update: Option<DesktopUpdate>,
     pub checking_updates: bool,
     pub updating_app: bool,
+    pub update_progress: Option<f32>,
+    pub update_detail: Option<String>,
 
     pub auth_shader: Entity<AuthAtmosphere>,
     pub auth_token_input: Entity<TextInput>,
@@ -277,6 +280,8 @@ impl CometApp {
             available_update: None,
             checking_updates: false,
             updating_app: false,
+            update_progress: None,
+            update_detail: None,
 
             auth_shader,
             auth_token_input,
@@ -474,7 +479,7 @@ pub fn format_relative_time(timestamp_unix: u64) -> String {
 }
 
 impl Render for CometApp {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let body = match self.route.clone() {
             Route::Splash => views::splash::render_splash(&self.splash_status).into_any_element(),
             Route::Auth => views::auth::render_auth(self, cx).into_any_element(),
@@ -545,45 +550,52 @@ impl Render for CometApp {
             )
         });
 
+        let titlebar = render_titlebar(self, window, cx);
+
         div()
             .size_full()
             .bg(theme::bg())
             .text_color(theme::text())
-            .relative()
+            .flex()
+            .flex_col()
             .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _window, cx| {
                 if ev.keystroke.key == "escape" && this.active_modal.is_some() {
                     this.close_active_modal(cx);
                 }
             }))
-            .child(body)
-            .when_some(modal_el, |el, modal| el.child(modal))
-            .when_some(undo_el, |el, undo| {
-                el.child(
-                    div()
-                        .absolute()
-                        .bottom(px(22.0))
-                        .left(px(theme::SIDEBAR_WIDTH + 24.0))
-                        .child(undo),
-                )
-            })
-            .when_some(self.toast.as_ref(), |el, toast| {
-                let toast_id = toast.id;
-                el.child(
-                    div()
-                        .absolute()
-                        .bottom(px(22.0))
-                        .right(px(24.0))
-                        .child(toast_banner(
-                            ("toast-banner", toast_id),
-                            toast,
-                            cx.listener(move |this, _ev, _window, cx| {
-                                if this.toast.as_ref().is_some_and(|t| t.id == toast_id) {
-                                    this.toast = None;
-                                    cx.notify();
-                                }
-                            }),
-                        )),
-                )
-            })
+            .child(titlebar)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .w_full()
+                    .relative()
+                    .child(body)
+                    .when_some(modal_el, |el, modal| el.child(modal))
+                    .when_some(undo_el, |el, undo| {
+                        el.child(
+                            div()
+                                .absolute()
+                                .bottom(px(22.0))
+                                .left(px(theme::SIDEBAR_WIDTH + 24.0))
+                                .child(undo),
+                        )
+                    })
+                    .when_some(self.toast.as_ref(), |el, toast| {
+                        let toast_id = toast.id;
+                        el.child(div().absolute().bottom(px(22.0)).right(px(24.0)).child(
+                            toast_banner(
+                                ("toast-banner", toast_id),
+                                toast,
+                                cx.listener(move |this, _ev, _window, cx| {
+                                    if this.toast.as_ref().is_some_and(|t| t.id == toast_id) {
+                                        this.toast = None;
+                                        cx.notify();
+                                    }
+                                }),
+                            ),
+                        ))
+                    }),
+            )
     }
 }

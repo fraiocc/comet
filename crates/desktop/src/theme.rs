@@ -1,7 +1,6 @@
 use gpui::{Hsla, Pixels, px, rgb, rgba};
 
 pub const SIDEBAR_WIDTH: f32 = 252.0;
-pub const HEADER_HEIGHT: f32 = 64.0;
 pub const APP_VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
 pub fn bg() -> Hsla {
