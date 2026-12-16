@@ -24,20 +24,18 @@ struct Star {
 pub struct AuthAtmosphere {
     start: Instant,
     last_frame: Instant,
-    current_frame: Arc<RenderImage>,
+    current_frame: Option<Arc<RenderImage>>,
     stars: Vec<Star>,
 }
 
 impl AuthAtmosphere {
     pub fn new(_cx: &mut Context<Self>) -> Self {
         let now = Instant::now();
-        let current_frame = render_atmosphere_frame(0.0);
-        let stars = build_stars();
         Self {
             start: now,
             last_frame: now,
-            current_frame,
-            stars,
+            current_frame: None,
+            stars: Vec::new(),
         }
     }
 }
@@ -47,12 +45,23 @@ impl Render for AuthAtmosphere {
         let now = Instant::now();
         let t = now.duration_since(self.start).as_secs_f32();
 
-        if now.duration_since(self.last_frame) >= FRAME_INTERVAL {
+        if self.stars.is_empty() {
+            self.stars = build_stars();
+        }
+
+        if self.current_frame.is_none() || now.duration_since(self.last_frame) >= FRAME_INTERVAL {
             let next = render_atmosphere_frame(t);
-            let prev = std::mem::replace(&mut self.current_frame, next);
-            let _ = window.drop_image(prev);
+            if let Some(prev) = self.current_frame.replace(next) {
+                let _ = window.drop_image(prev);
+            }
             self.last_frame = now;
         }
+
+        let frame = self
+            .current_frame
+            .as_ref()
+            .expect("atmosphere frame initialized")
+            .clone();
 
         let entity = cx.entity().clone();
         window.on_next_frame(move |window, cx| {
@@ -73,11 +82,7 @@ impl Render for AuthAtmosphere {
             .size_full()
             .relative()
             .overflow_hidden()
-            .child(
-                img(self.current_frame.clone())
-                    .size_full()
-                    .object_fit(ObjectFit::Cover),
-            )
+            .child(img(frame).size_full().object_fit(ObjectFit::Cover))
             .child(
                 canvas(
                     |_bounds, _window, _cx| {},

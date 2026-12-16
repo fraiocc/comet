@@ -1,7 +1,11 @@
-use std::time::Duration;
+use std::fs;
+use std::path::PathBuf;
 
-use comet_core::{CliConfig, CometClient, MinecraftLoaders, MinecraftMeta};
+use comet_core::{
+    CliConfig, CometClient, MinecraftLoaders, MinecraftMeta, ProjectConfig, WhoamiResponse,
+};
 use gpui::Context;
+use serde::{Deserialize, Serialize};
 
 use crate::components::ToastKind;
 use crate::route::Route;
@@ -10,6 +14,57 @@ use crate::updater::{self, UpdateProgress};
 use crate::web_auth;
 
 use super::{CometApp, format_bytes};
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct WorkspaceCache {
+    pub account: WhoamiResponse,
+    pub projects: Vec<ProjectConfig>,
+}
+
+fn cache_file_path() -> Option<PathBuf> {
+    CliConfig::path()
+        .ok()?
+        .parent()
+        .map(|dir| dir.join("desktop-cache.json"))
+}
+
+pub(super) fn load_workspace_cache() -> Option<WorkspaceCache> {
+    let path = cache_file_path()?;
+    let raw = fs::read_to_string(path).ok()?;
+    serde_json::from_str(&raw).ok()
+}
+
+fn save_workspace_cache(account: &WhoamiResponse, projects: &[ProjectConfig]) {
+    let Some(path) = cache_file_path() else {
+        return;
+    };
+    let sanitized: Vec<ProjectConfig> = projects
+        .iter()
+        .cloned()
+        .map(|mut p| {
+            for t in &mut p.targets {
+                t.token.clear();
+            }
+            p
+        })
+        .collect();
+    let payload = WorkspaceCache {
+        account: account.clone(),
+        projects: sanitized,
+    };
+    if let Ok(json) = serde_json::to_string(&payload) {
+        if let Some(parent) = path.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        let _ = fs::write(path, json);
+    }
+}
+
+fn clear_workspace_cache() {
+    if let Some(path) = cache_file_path() {
+        let _ = fs::remove_file(path);
+    }
+}
 
 pub(super) fn fallback_minecraft_meta() -> MinecraftMeta {
     MinecraftMeta {
@@ -58,30 +113,39 @@ pub(super) fn fallback_minecraft_meta() -> MinecraftMeta {
 
 impl CometApp {
     pub(super) fn bootstrap(&mut self, cx: &mut Context<Self>) {
-        let rx = spawn_tokio(async move {
-            let started = std::time::Instant::now();
-            let cfg = CliConfig::load().unwrap_or_default();
-            let api_url = cfg.resolve_api_url();
-            let result = match cfg.resolve_token() {
-                Ok(token) => {
-                    let client = CometClient::new(&api_url, &token);
-                    match client.whoami().await {
-                        Ok(account) => match client.fetch_workspace().await {
-                            Ok(ws) => Ok(Some((token, api_url, account, ws))),
-                            Err(err) => Err(err.to_string()),
-                        },
-                        Err(_) => Ok(None),
-                    }
-                }
-                Err(_) => Ok(None),
-            };
+        let cfg = CliConfig::load().unwrap_or_default();
+        let api_url = cfg.resolve_api_url();
+        let Ok(token) = cfg.resolve_token() else {
+            self.route = Route::Auth;
+            self.check_for_updates(false, cx);
+            cx.notify();
+            return;
+        };
 
-            let elapsed = started.elapsed();
-            let min_splash = Duration::from_millis(900);
-            if elapsed < min_splash {
-                tokio::time::sleep(min_splash - elapsed).await;
+        let hydrated_from_cache = if let Some(cached) = load_workspace_cache() {
+            self.token = Some(token.clone());
+            self.api_url = api_url.clone();
+            self.account = Some(cached.account);
+            self.projects = cached.projects;
+            self.route = Route::Overview;
+            self.workspace_loading = true;
+            self.ensure_publish_selection(cx);
+            true
+        } else {
+            false
+        };
+
+        let rx = spawn_tokio(async move {
+            let client = CometClient::new(&api_url, &token);
+            let (whoami_res, ws_res) = tokio::join!(client.whoami(), client.fetch_workspace());
+            match (whoami_res, ws_res) {
+                (Ok(account), Ok(ws)) => {
+                    save_workspace_cache(&account, &ws.projects);
+                    Ok(Some((token, api_url, account, ws)))
+                }
+                (Err(_), _) => Ok(None),
+                (Ok(_), Err(err)) => Err(err.to_string()),
             }
-            result
         });
 
         cx.spawn(async move |this, cx| {
@@ -89,6 +153,7 @@ impl CometApp {
                 return;
             };
             let _ = this.update(cx, |this, cx| {
+                this.workspace_loading = false;
                 match outcome {
                     Ok(Some((token, api_url, account, ws))) => {
                         this.token = Some(token);
@@ -96,16 +161,30 @@ impl CometApp {
                         this.account = Some(account);
                         this.github_token = ws.github_token;
                         this.projects = ws.projects;
-                        this.route = Route::Overview;
+                        if !hydrated_from_cache {
+                            this.route = Route::Overview;
+                        }
                         this.ensure_publish_selection(cx);
                         this.ensure_minecraft_meta(cx);
                     }
                     Ok(None) => {
+                        clear_workspace_cache();
+                        this.token = None;
+                        this.account = None;
+                        this.projects.clear();
                         this.route = Route::Auth;
                     }
                     Err(err) => {
-                        this.auth_error = Some(err);
-                        this.route = Route::Auth;
+                        if hydrated_from_cache {
+                            this.notify_toast(
+                                ToastKind::Error,
+                                format!("Background sync failed: {err}"),
+                                cx,
+                            );
+                        } else {
+                            this.auth_error = Some(err);
+                            this.route = Route::Auth;
+                        }
                     }
                 }
                 this.check_for_updates(false, cx);
@@ -303,11 +382,13 @@ impl CometApp {
 
         let rx = spawn_tokio(async move {
             let client = CometClient::new(&api_url, &raw_token);
-            let account = client.whoami().await.map_err(|e| e.to_string())?;
-            let ws = client.fetch_workspace().await.map_err(|e| e.to_string())?;
+            let (account_res, ws_res) = tokio::join!(client.whoami(), client.fetch_workspace());
+            let account = account_res.map_err(|e| e.to_string())?;
+            let ws = ws_res.map_err(|e| e.to_string())?;
             let mut cfg = CliConfig::load().unwrap_or_default();
             cfg.token = Some(raw_token.clone());
             cfg.save().map_err(|e| e.to_string())?;
+            save_workspace_cache(&account, &ws.projects);
             Ok::<_, String>((raw_token, account, ws))
         });
 
@@ -349,6 +430,7 @@ impl CometApp {
         let mut cfg = CliConfig::load().unwrap_or_default();
         cfg.token = None;
         let _ = cfg.save();
+        clear_workspace_cache();
         self.token = None;
         self.account = None;
         self.github_token = None;
@@ -387,6 +469,9 @@ impl CometApp {
                     Ok(ws) => {
                         this.github_token = ws.github_token;
                         this.projects = ws.projects;
+                        if let Some(account) = &this.account {
+                            save_workspace_cache(account, &this.projects);
+                        }
                         this.ensure_publish_selection(cx);
                         this.notify_toast(ToastKind::Success, "Workspace synced", cx);
                     }
