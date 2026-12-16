@@ -1,5 +1,5 @@
 use reqwest::header::{AUTHORIZATION, USER_AGENT};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::{CometError, Result};
 use crate::models::{
@@ -59,7 +59,7 @@ pub struct WorkspacePayload {
     pub github_token: Option<String>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WhoamiResponse {
     pub username: String,
