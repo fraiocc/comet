@@ -70,18 +70,20 @@ pub fn render_tools(
         ToolTab::History => history::render_history_tab(app, cx).into_any_element(),
     };
 
-    animations::fade_up(
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(20.0))
-            .child(header)
-            .child(tabs)
-            .child(body),
-        SharedString::from(format!("tools-tab-{active_tab:?}")),
-        280,
-        10.0,
-    )
+    let animated_body = animations::fade_up(
+        div().child(body),
+        SharedString::from(format!("tools-tab-body-{active_tab:?}")),
+        240,
+        8.0,
+    );
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(20.0))
+        .child(header)
+        .child(tabs)
+        .child(animated_body)
 }
 
 pub(super) fn kv(label: &'static str, value: &str) -> gpui::Div {

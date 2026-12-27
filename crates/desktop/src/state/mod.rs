@@ -17,6 +17,7 @@ use gpui::{
     ClipboardItem, Context, Entity, KeyDownEvent, Subscription, Window, div, prelude::*, px,
 };
 
+use crate::animations;
 use crate::components::auth_shader::AuthAtmosphere;
 use crate::components::sidebar::render_sidebar;
 use crate::components::titlebar::render_titlebar;
@@ -64,6 +65,7 @@ pub struct PendingTargetDelete {
 
 pub struct CometApp {
     pub route: Route,
+    pub route_transition_seq: u64,
     pub splash_status: String,
     pub account: Option<WhoamiResponse>,
     pub token: Option<String>,
@@ -251,6 +253,7 @@ impl CometApp {
 
         let mut app = Self {
             route: Route::Splash,
+            route_transition_seq: 0,
             splash_status: "Checking local credentials...".to_string(),
             account: None,
             token: None,
@@ -398,6 +401,7 @@ impl CometApp {
             self.reload_history(cx);
         }
         self.route = route;
+        self.route_transition_seq = self.route_transition_seq.wrapping_add(1);
         self.main_scroll.reset();
         cx.notify();
     }
@@ -405,6 +409,7 @@ impl CometApp {
     pub fn open_project(&mut self, repo_full_name: String, cx: &mut Context<Self>) {
         self.project_tab = ProjectTab::Targets;
         self.route = Route::Project(repo_full_name.clone());
+        self.route_transition_seq = self.route_transition_seq.wrapping_add(1);
         self.main_scroll.reset();
         if let Some(proj) = self
             .projects
@@ -512,8 +517,14 @@ impl Render for CometApp {
                             .overflow_y_scroll()
                             .track_scroll(self.main_scroll.handle())
                             .on_scroll(self.main_scroll.wheel_handler())
-                            .p(px(28.0))
-                            .child(content),
+                            .px(px(34.0))
+                            .py(px(28.0))
+                            .child(animations::fade_up(
+                                div().w_full().max_w(px(1120.0)).mx_auto().child(content),
+                                ("route-page", self.route_transition_seq),
+                                260,
+                                10.0,
+                            )),
                     )
                     .into_any_element()
             }

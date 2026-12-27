@@ -157,19 +157,21 @@ pub fn render_project(
         ProjectTab::Settings => settings::render_settings_tab(app, &project, cx).into_any_element(),
     };
 
-    animations::fade_up(
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(20.0))
-            .child(header)
-            .child(tabs)
-            .child(body),
-        SharedString::from(format!("project-view-{}", project.id)),
-        320,
-        10.0,
-    )
-    .into_any_element()
+    let animated_body = animations::fade_up(
+        div().child(body),
+        SharedString::from(format!("project-tab-{}-{active_tab:?}", project.id)),
+        240,
+        8.0,
+    );
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(20.0))
+        .child(header)
+        .child(tabs)
+        .child(animated_body)
+        .into_any_element()
 }
 
 pub(super) fn meta_kv(label: &'static str, value: &str) -> gpui::Div {
