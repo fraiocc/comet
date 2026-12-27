@@ -1,10 +1,9 @@
 mod config;
 mod progress;
 
-use gpui::{Context, FontWeight, SharedString, div, prelude::*, px};
+use gpui::{Context, FontWeight, SharedString, div, prelude::*, px, rgba};
 
-use crate::animations;
-use crate::components::{ButtonSize, ButtonVariant, button, section_header};
+use crate::components::{ButtonSize, ButtonVariant, button_with_icon, section_header};
 use crate::state::CometApp;
 use crate::theme;
 
@@ -17,13 +16,13 @@ pub fn render_publish(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
 
     let header = div()
         .flex()
-        .items_center()
+        .items_end()
         .justify_between()
         .gap(px(16.0))
         .child(section_header(
             "Publish Release",
             Some(SharedString::from(
-                "Publish GitHub Releases or local .jar artifacts across all targets in parallel.",
+                "Ship GitHub Releases or local .jar builds across your configured targets in parallel.",
             )),
         ))
         .child(
@@ -32,35 +31,64 @@ pub fn render_publish(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
                 .items_center()
                 .gap(px(10.0))
                 .child(
-                    button(
-                        "pub-toggle-dry-run",
-                        if app.publish_dry_run {
-                            "Dry Run: ON"
+                    div()
+                        .id("pub-toggle-dry-run")
+                        .px(px(14.0))
+                        .py(px(8.5))
+                        .rounded(theme::radius_full())
+                        .bg(if app.publish_dry_run {
+                            theme::accent_soft()
                         } else {
-                            "Dry Run: OFF"
-                        },
-                        if app.publish_dry_run {
-                            ButtonVariant::Secondary
-                        } else {
-                            ButtonVariant::Ghost
-                        },
-                        ButtonSize::Sm,
-                        app.publish_running,
-                    )
-                    .on_click(cx.listener(|this, _ev, _window, cx| {
-                        this.publish_dry_run = !this.publish_dry_run;
-                        cx.notify();
-                    })),
+                            theme::secondary_btn()
+                        })
+                        .hover(|s| s.bg(theme::secondary_btn_hover()))
+                        .cursor_pointer()
+                        .flex()
+                        .items_center()
+                        .gap(px(7.0))
+                        .on_click(cx.listener(|this, _ev, _window, cx| {
+                            if !this.publish_running {
+                                this.publish_dry_run = !this.publish_dry_run;
+                                cx.notify();
+                            }
+                        }))
+                        .child(
+                            div()
+                                .w(px(7.0))
+                                .h(px(7.0))
+                                .rounded(theme::radius_full())
+                                .bg(if app.publish_dry_run {
+                                    theme::accent()
+                                } else {
+                                    theme::subtle()
+                                }),
+                        )
+                        .child(
+                            div()
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(if app.publish_dry_run {
+                                    theme::accent_bright()
+                                } else {
+                                    theme::muted()
+                                })
+                                .child(if app.publish_dry_run {
+                                    "Dry Run: ON"
+                                } else {
+                                    "Dry Run"
+                                }),
+                        ),
                 )
                 .child(
-                    button(
+                    button_with_icon(
                         "pub-launch-btn",
+                        "rocket",
                         if app.publish_running {
                             "Publishing..."
                         } else if app.publish_dry_run {
                             "Run Dry Preview"
                         } else {
-                            "Publish Now"
+                            "Publish Release"
                         },
                         ButtonVariant::Primary,
                         ButtonSize::Md,
@@ -72,28 +100,27 @@ pub fn render_publish(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
                 ),
         );
 
-    let (project_picker, targets_section, source_section, changelog_section) =
-        config::render_config_sections(app, selected_project.as_ref(), cx);
+    let (left_col, right_col) = config::render_config_columns(app, selected_project.as_ref(), cx);
     let progress_section = progress::render_progress_section(app, cx);
 
-    animations::fade_up(
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(18.0))
-            .child(header)
-            .child(project_picker)
-            .child(targets_section)
-            .child(source_section)
-            .child(changelog_section)
-            .when_some(progress_section, |el, panel| el.child(panel)),
-        "publish-view",
-        280,
-        8.0,
-    )
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(22.0))
+        .child(header)
+        .child(
+            div()
+                .flex()
+                .flex_wrap()
+                .items_start()
+                .gap(px(18.0))
+                .child(left_col)
+                .child(right_col),
+        )
+        .when_some(progress_section, |el, panel| el.child(panel))
 }
 
-pub(super) fn pill_choice(
+pub(super) fn segmented_choice(
     id: impl Into<gpui::ElementId>,
     label: SharedString,
     active: bool,
@@ -101,30 +128,24 @@ pub(super) fn pill_choice(
 ) -> impl IntoElement {
     div()
         .id(id)
-        .px(px(13.0))
+        .px(px(12.0))
         .py(px(6.0))
         .rounded(theme::radius_full())
         .bg(if active {
-            theme::accent_soft()
+            rgba(0xffffff16).into()
         } else {
-            theme::surface_2()
+            gpui::transparent_black()
         })
-        .border_1()
-        .border_color(if active {
-            theme::accent()
-        } else {
-            theme::border_subtle()
-        })
-        .hover(|s| s.bg(theme::surface_hover()))
+        .hover(|s| s.bg(rgba(0xffffff0f)).text_color(theme::heading()))
         .cursor_pointer()
-        .text_size(px(12.5))
+        .text_size(px(12.0))
         .font_weight(if active {
             FontWeight::SEMIBOLD
         } else {
             FontWeight::MEDIUM
         })
         .text_color(if active {
-            theme::accent_bright()
+            theme::heading()
         } else {
             theme::muted()
         })

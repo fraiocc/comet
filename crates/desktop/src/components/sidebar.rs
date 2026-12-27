@@ -213,18 +213,18 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
             el.child(
                 div().px(px(12.0)).pb(px(10.0)).child(
                     div()
-                        .p(px(11.0))
-                        .rounded(theme::radius_lg())
+                        .p(px(12.0))
+                        .rounded(theme::radius_xl())
                         .bg(theme::surface())
                         .border_1()
                         .border_color(if updating {
-                            theme::accent()
+                            rgba(0x9cc4ff38).into()
                         } else {
                             theme::border_card()
                         })
                         .flex()
                         .flex_col()
-                        .gap(px(9.0))
+                        .gap(px(10.0))
                         .child(
                             div()
                                 .flex()
@@ -235,13 +235,20 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
                                     div()
                                         .flex()
                                         .items_center()
-                                        .gap(px(8.0))
+                                        .gap(px(9.0))
                                         .min_w_0()
-                                        .child(status_dot(
-                                            "sidebar-update-dot",
-                                            theme::accent(),
-                                            true,
-                                        ))
+                                        .child(
+                                            div()
+                                                .w(px(28.0))
+                                                .h(px(28.0))
+                                                .flex_shrink_0()
+                                                .rounded(theme::radius_md())
+                                                .bg(theme::accent_soft())
+                                                .flex()
+                                                .items_center()
+                                                .justify_center()
+                                                .child(ui_icon("rocket", 13.5, theme::accent())),
+                                        )
                                         .child(
                                             div()
                                                 .flex()
@@ -249,71 +256,85 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
                                                 .min_w_0()
                                                 .child(
                                                     div()
-                                                        .text_size(px(12.0))
+                                                        .text_size(px(12.5))
                                                         .font_weight(FontWeight::SEMIBOLD)
                                                         .text_color(theme::heading())
                                                         .truncate()
-                                                        .child(SharedString::from(if updating {
-                                                            format!("Updating v{version}")
-                                                        } else {
-                                                            format!("Update v{version}")
-                                                        })),
+                                                        .child(SharedString::from(format!(
+                                                            "Comet v{version}"
+                                                        ))),
                                                 )
                                                 .child(
                                                     div()
-                                                        .text_size(px(10.5))
+                                                        .text_size(px(11.0))
                                                         .text_color(theme::muted())
                                                         .truncate()
-                                                        .child(SharedString::from(detail)),
+                                                        .child(if updating {
+                                                            "Downloading update"
+                                                        } else {
+                                                            "Update available"
+                                                        }),
                                                 ),
                                         ),
                                 )
-                                .child(if updating {
-                                    div()
-                                        .px(px(7.0))
-                                        .py(px(2.0))
-                                        .rounded(theme::radius_full())
-                                        .bg(theme::accent_soft())
-                                        .text_size(px(11.0))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(theme::accent_bright())
-                                        .child(SharedString::from(pct_label))
-                                        .into_any_element()
-                                } else {
-                                    div()
-                                        .id("sidebar-update-btn")
-                                        .px(px(10.0))
-                                        .py(px(5.0))
-                                        .rounded(theme::radius_full())
-                                        .bg(theme::primary_blue())
-                                        .hover(|s| s.bg(theme::primary_blue_hover()))
-                                        .cursor_pointer()
-                                        .text_size(px(11.0))
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(theme::heading())
-                                        .on_click(cx.listener(|this, _ev, _window, cx| {
-                                            this.install_available_update(cx);
-                                        }))
-                                        .child("Install")
-                                        .into_any_element()
+                                .when(updating, |row| {
+                                    row.child(
+                                        div()
+                                            .text_size(px(12.0))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(theme::accent_bright())
+                                            .child(SharedString::from(pct_label)),
+                                    )
                                 }),
                         )
-                        .when(updating, |card| {
-                            card.child(
-                                div()
-                                    .w_full()
-                                    .h(px(4.0))
-                                    .rounded(theme::radius_full())
-                                    .bg(theme::inset_panel())
-                                    .overflow_hidden()
-                                    .child(
-                                        div()
-                                            .h_full()
-                                            .w(relative(pct.max(0.04)))
-                                            .rounded(theme::radius_full())
-                                            .bg(theme::primary_blue()),
-                                    ),
-                            )
+                        .child(if updating {
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap(px(6.0))
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .h(px(5.0))
+                                        .rounded(theme::radius_full())
+                                        .bg(theme::inset_panel())
+                                        .overflow_hidden()
+                                        .child(
+                                            div()
+                                                .h_full()
+                                                .w(relative(pct.max(0.04)))
+                                                .rounded(theme::radius_full())
+                                                .bg(theme::primary_blue()),
+                                        ),
+                                )
+                                .child(
+                                    div()
+                                        .text_size(px(10.5))
+                                        .text_color(theme::subtle())
+                                        .truncate()
+                                        .child(SharedString::from(detail)),
+                                )
+                                .into_any_element()
+                        } else {
+                            div()
+                                .id("sidebar-update-btn")
+                                .w_full()
+                                .py(px(7.0))
+                                .rounded(theme::radius_full())
+                                .bg(theme::primary_blue())
+                                .hover(|s| s.bg(theme::primary_blue_hover()))
+                                .cursor_pointer()
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .text_size(px(12.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme::heading())
+                                .on_click(cx.listener(|this, _ev, _window, cx| {
+                                    this.install_available_update(cx);
+                                }))
+                                .child("Download & Restart")
+                                .into_any_element()
                         }),
                 ),
             )

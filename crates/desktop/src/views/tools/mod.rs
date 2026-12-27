@@ -26,10 +26,9 @@ pub fn render_tools(
     let tabs = div()
         .flex()
         .items_center()
-        .gap(px(6.0))
+        .gap(px(22.0))
         .border_b_1()
         .border_color(theme::border_subtle())
-        .pb(px(10.0))
         .child(tool_tab_btn(
             "tool-inspect",
             "JAR Inspector",
@@ -113,17 +112,16 @@ fn tool_tab_btn(
 ) -> impl IntoElement {
     div()
         .id(id)
-        .px(px(14.0))
-        .py(px(7.0))
-        .rounded(theme::radius_full())
-        .bg(if active {
-            theme::surface_2()
+        .pb(px(11.0))
+        .border_b_2()
+        .border_color(if active {
+            theme::primary_blue()
         } else {
             gpui::transparent_black()
         })
-        .hover(|s| s.bg(theme::surface_hover()))
+        .hover(|s| s.text_color(theme::heading()))
         .cursor_pointer()
-        .text_size(px(13.0))
+        .text_size(px(13.5))
         .font_weight(if active {
             FontWeight::SEMIBOLD
         } else {

@@ -37,7 +37,12 @@ impl AssetSource for EmbeddedAssets {
             "icons/refresh.svg" => Some(include_bytes!("../assets/icons/refresh.svg")),
             "icons/check.svg" => Some(include_bytes!("../assets/icons/check.svg")),
             "icons/arrow-right.svg" => Some(include_bytes!("../assets/icons/arrow-right.svg")),
+            "icons/arrow-left.svg" => Some(include_bytes!("../assets/icons/arrow-left.svg")),
             "icons/logout.svg" => Some(include_bytes!("../assets/icons/logout.svg")),
+            "icons/github.svg" => Some(include_bytes!("../assets/icons/github.svg")),
+            "icons/pencil.svg" => Some(include_bytes!("../assets/icons/pencil.svg")),
+            "icons/trash.svg" => Some(include_bytes!("../assets/icons/trash.svg")),
+            "icons/key.svg" => Some(include_bytes!("../assets/icons/key.svg")),
             _ => None,
         };
         Ok(bytes.map(Cow::Borrowed))
@@ -56,7 +61,12 @@ impl AssetSource for EmbeddedAssets {
             "icons/refresh.svg".into(),
             "icons/check.svg".into(),
             "icons/arrow-right.svg".into(),
+            "icons/arrow-left.svg".into(),
             "icons/logout.svg".into(),
+            "icons/github.svg".into(),
+            "icons/pencil.svg".into(),
+            "icons/trash.svg".into(),
+            "icons/key.svg".into(),
         ])
     }
 }
