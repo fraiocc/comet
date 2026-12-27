@@ -213,6 +213,7 @@ impl CometApp {
 
     pub fn reload_history(&mut self, cx: &mut Context<Self>) {
         self.history_records = LocalHistoryStore::load().unwrap_or_default();
+        self.refresh_cloud_history(cx);
         cx.notify();
     }
 

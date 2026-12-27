@@ -1,3 +1,4 @@
+pub mod cli_tokens;
 pub mod confirm_delete;
 pub mod new_project;
 pub mod target_editor;
@@ -8,6 +9,7 @@ use comet_core::TargetKind;
 pub enum ActiveModal {
     NewProject,
     TargetEditor,
+    CliTokens,
     ConfirmDeleteTarget {
         project_id: String,
         target_id: String,

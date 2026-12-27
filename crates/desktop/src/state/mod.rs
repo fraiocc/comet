@@ -1,17 +1,21 @@
 mod auth;
 mod projects;
 mod publish;
+mod sync;
 mod targets;
+mod tokens;
 mod tools;
+mod updates;
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
 use comet_core::{
-    ArtifactMetadata, CliConfig, DoctorReport, GeneratedChangelog, GitHubRepoSummary,
-    LocalHistoryStore, LocalPublishRecord, MinecraftMeta, ProjectConfig, ProjectValidation,
-    PublishOutcome, ReleaseInfo, TargetConfig, TargetKind, VersionType, WhoamiResponse,
+    ArtifactMetadata, CliConfig, CliTokenInfo, CloudPublishRecord, DoctorReport,
+    GeneratedChangelog, GitHubRepoSummary, LocalHistoryStore, LocalPublishRecord, MinecraftMeta,
+    ProjectConfig, ProjectValidation, PublishOutcome, PublishResultItem, ReleaseInfo, TargetConfig,
+    TargetKind, VersionType, WhoamiResponse,
 };
 use gpui::{
     ClipboardItem, Context, Entity, KeyDownEvent, Subscription, Window, div, prelude::*, px,
@@ -25,6 +29,7 @@ use crate::components::{
     InputEvent, TextInput, ToastKind, ToastMessage, toast_banner, undo_toast_banner,
 };
 use crate::modals::ActiveModal;
+use crate::modals::cli_tokens::render_cli_tokens_modal;
 use crate::modals::confirm_delete::{render_confirm_delete_project, render_confirm_delete_target};
 use crate::modals::new_project::render_new_project_modal;
 use crate::modals::target_editor::{TargetEditorState, render_target_editor_modal};
@@ -61,6 +66,16 @@ pub struct PendingTargetDelete {
     pub target: TargetConfig,
     pub index: usize,
     pub remaining_secs: u8,
+}
+
+#[derive(Debug, Clone)]
+pub struct DisplayHistoryEntry {
+    pub repo: String,
+    pub tag: String,
+    pub asset: String,
+    pub source_label: String,
+    pub time_label: String,
+    pub results: Vec<PublishResultItem>,
 }
 
 pub struct CometApp {
@@ -160,7 +175,18 @@ pub struct CometApp {
     pub validation_results: Vec<ProjectValidation>,
 
     pub history_records: Vec<LocalPublishRecord>,
+    pub cloud_history: Vec<CloudPublishRecord>,
     pub history_filter_input: Entity<TextInput>,
+
+    pub cli_tokens: Vec<CliTokenInfo>,
+    pub cli_tokens_loading: bool,
+    pub cli_tokens_error: Option<String>,
+    pub cli_token_name_input: Entity<TextInput>,
+    pub creating_cli_token: bool,
+    pub newly_created_cli_token: Option<String>,
+    pub revoking_cli_token_id: Option<String>,
+    pub cli_tokens_scroll: SmoothScroll,
+    pub unlinking_github: bool,
 
     pub(super) _subscriptions: Vec<Subscription>,
     pub(super) _target_editor_subscriptions: Vec<Subscription>,
@@ -210,8 +236,18 @@ impl CometApp {
         });
         let history_filter_input =
             cx.new(|cx| TextInput::new(cx, "Filter history by repository...", false));
+        let cli_token_name_input =
+            cx.new(|cx| TextInput::new(cx, "e.g. Personal CLI, GitHub Actions...", false));
 
         let mut subscriptions = Vec::new();
+        subscriptions.push(cx.subscribe(
+            &cli_token_name_input,
+            |this, _input, event: &InputEvent, cx| {
+                if matches!(event, InputEvent::Submit) {
+                    this.create_cli_token(cx);
+                }
+            },
+        ));
         subscriptions.push(cx.subscribe(
             &auth_token_input,
             |this, _input, event: &InputEvent, cx| {
@@ -277,7 +313,7 @@ impl CometApp {
             pending_target_delete: None,
             undo_delete_seq: 0,
 
-            minecraft_meta: auth::fallback_minecraft_meta(),
+            minecraft_meta: sync::fallback_minecraft_meta(),
             minecraft_meta_loaded: false,
 
             available_update: None,
@@ -348,7 +384,18 @@ impl CometApp {
             validation_results: Vec::new(),
 
             history_records,
+            cloud_history: Vec::new(),
             history_filter_input,
+
+            cli_tokens: Vec::new(),
+            cli_tokens_loading: false,
+            cli_tokens_error: None,
+            cli_token_name_input,
+            creating_cli_token: false,
+            newly_created_cli_token: None,
+            revoking_cli_token_id: None,
+            cli_tokens_scroll: SmoothScroll::new(),
+            unlinking_github: false,
 
             _subscriptions: subscriptions,
             _target_editor_subscriptions: Vec::new(),
@@ -443,9 +490,79 @@ impl CometApp {
     pub fn close_active_modal(&mut self, cx: &mut Context<Self>) {
         self.active_modal = None;
         self.target_editor = None;
+        self.newly_created_cli_token = None;
+        self.cli_tokens_error = None;
         self._target_editor_subscriptions.clear();
         cx.notify();
     }
+
+    pub fn merged_history(&self) -> Vec<DisplayHistoryEntry> {
+        let mut out = Vec::with_capacity(self.cloud_history.len() + self.history_records.len());
+        let mut seen: HashSet<(String, String, String)> = HashSet::new();
+
+        for rec in &self.cloud_history {
+            let key = (
+                rec.repo_full_name.to_ascii_lowercase(),
+                rec.release_tag.clone(),
+                rec.asset_name.clone(),
+            );
+            seen.insert(key);
+            out.push(DisplayHistoryEntry {
+                repo: rec.repo_full_name.clone(),
+                tag: rec.release_tag.clone(),
+                asset: rec.asset_name.clone(),
+                source_label: rec.source.to_ascii_uppercase(),
+                time_label: format_iso_date(&rec.created_at),
+                results: rec.results.clone(),
+            });
+        }
+
+        for rec in &self.history_records {
+            let key = (
+                rec.repo.to_ascii_lowercase(),
+                rec.tag.clone(),
+                rec.asset.clone(),
+            );
+            if seen.contains(&key) {
+                continue;
+            }
+            out.push(DisplayHistoryEntry {
+                repo: rec.repo.clone(),
+                tag: rec.tag.clone(),
+                asset: rec.asset.clone(),
+                source_label: "LOCAL".to_string(),
+                time_label: format_relative_time(rec.timestamp_unix),
+                results: rec.results.clone(),
+            });
+        }
+
+        out
+    }
+}
+
+pub fn format_iso_date(iso: &str) -> String {
+    let date_part = iso.split('T').next().unwrap_or(iso);
+    let mut parts = date_part.split('-');
+    let (Some(year), Some(month), Some(day)) = (parts.next(), parts.next(), parts.next()) else {
+        return date_part.to_string();
+    };
+    let month_name = match month {
+        "01" => "Jan",
+        "02" => "Feb",
+        "03" => "Mar",
+        "04" => "Apr",
+        "05" => "May",
+        "06" => "Jun",
+        "07" => "Jul",
+        "08" => "Aug",
+        "09" => "Sep",
+        "10" => "Oct",
+        "11" => "Nov",
+        "12" => "Dec",
+        _ => return date_part.to_string(),
+    };
+    let day_num = day.trim_start_matches('0');
+    format!("{month_name} {day_num}, {year}")
 }
 
 pub fn format_bytes(bytes: u64) -> String {
@@ -533,6 +650,7 @@ impl Render for CometApp {
         let modal_el = self.active_modal.clone().map(|modal| match modal {
             ActiveModal::NewProject => render_new_project_modal(self, cx),
             ActiveModal::TargetEditor => render_target_editor_modal(self, cx),
+            ActiveModal::CliTokens => render_cli_tokens_modal(self, cx),
             ActiveModal::ConfirmDeleteTarget {
                 project_id,
                 target_id,

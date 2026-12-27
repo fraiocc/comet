@@ -16,8 +16,9 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
         .flat_map(|p| p.targets.iter())
         .filter(|t| t.enabled)
         .count();
-    let recent_publishes = app.history_records.len();
-    let latest_tag = app.history_records.first().map(|r| r.tag.clone());
+    let merged = app.merged_history();
+    let recent_publishes = merged.len();
+    let latest_tag = merged.first().map(|r| r.tag.clone());
 
     let query = app
         .overview_search
@@ -37,7 +38,13 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
         .cloned()
         .collect();
 
-    let recent_items: Vec<_> = app.history_records.iter().take(5).cloned().collect();
+    let recent_items: Vec<_> = merged.into_iter().take(5).collect();
+
+    let github_username = app.account.as_ref().and_then(|a| a.github_username.clone());
+    let has_github = github_username.is_some()
+        || app.account.as_ref().is_some_and(|a| a.has_github_token)
+        || app.github_token.is_some();
+    let can_unlink_github = app.account.as_ref().is_some_and(|a| a.has_password);
 
     let header = div()
         .flex()
@@ -70,6 +77,19 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
                     )
                     .on_click(cx.listener(|this, _ev, _window, cx| {
                         this.refresh_workspace(cx);
+                    })),
+                )
+                .child(
+                    button_with_icon(
+                        "overview-cli-tokens-btn",
+                        "key",
+                        "CLI Tokens",
+                        ButtonVariant::Secondary,
+                        ButtonSize::Md,
+                        false,
+                    )
+                    .on_click(cx.listener(|this, _ev, _window, cx| {
+                        this.open_cli_tokens_modal(cx);
                     })),
                 )
                 .child(
@@ -246,12 +266,12 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
                                         .border_color(theme::border_card_hover())
                                 })
                                 .rounded(theme::radius_xl())
-                                .p(px(18.0))
+                                .p(px(20.0))
                                 .cursor_pointer()
                                 .flex()
                                 .flex_col()
                                 .justify_between()
-                                .gap(px(16.0))
+                                .gap(px(18.0))
                                 .on_click(cx.listener(move |this, _ev, _window, cx| {
                                     this.open_project(repo.clone(), cx);
                                 }))
@@ -316,7 +336,10 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
                                         ))),
                                 )
                                 .child(
-                                    inset_panel()
+                                    div()
+                                        .pt(px(12.0))
+                                        .border_t_1()
+                                        .border_color(theme::border_subtle())
                                         .flex()
                                         .items_center()
                                         .justify_between()
@@ -326,7 +349,7 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
                                                 .flex()
                                                 .flex_wrap()
                                                 .items_center()
-                                                .gap(px(6.0))
+                                                .gap(px(10.0))
                                                 .children(project.targets.iter().map(|t| {
                                                     let label = t.kind.to_string();
                                                     let dot_col = if t.enabled {
@@ -335,10 +358,6 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
                                                         theme::subtle()
                                                     };
                                                     div()
-                                                        .px(px(8.0))
-                                                        .py(px(3.0))
-                                                        .rounded(theme::radius_sm())
-                                                        .bg(theme::surface())
                                                         .flex()
                                                         .items_center()
                                                         .gap(px(5.0))
@@ -370,11 +389,11 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
                                             div()
                                                 .flex()
                                                 .items_center()
-                                                .gap(px(8.0))
+                                                .gap(px(10.0))
                                                 .child(
                                                     div()
-                                                        .text_size(px(11.5))
-                                                        .text_color(theme::muted())
+                                                        .text_size(px(11.0))
+                                                        .text_color(theme::subtle())
                                                         .child(SharedString::from(
                                                             project.asset_pattern.clone(),
                                                         )),
@@ -517,7 +536,9 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
                                                     .text_size(px(10.0))
                                                     .font_weight(FontWeight::MEDIUM)
                                                     .text_color(theme::muted())
-                                                    .child("LOCAL"),
+                                                    .child(SharedString::from(
+                                                        rec.source_label.clone(),
+                                                    )),
                                             ),
                                     )
                                     .child(
@@ -565,9 +586,22 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
                             )
                             .child(
                                 div()
-                                    .text_size(px(11.5))
-                                    .text_color(theme::subtle())
-                                    .child(SharedString::from(rec.asset.clone())),
+                                    .flex()
+                                    .flex_col()
+                                    .items_end()
+                                    .gap(px(2.0))
+                                    .child(
+                                        div()
+                                            .text_size(px(11.5))
+                                            .text_color(theme::subtle())
+                                            .child(SharedString::from(rec.asset.clone())),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(10.5))
+                                            .text_color(theme::subtle())
+                                            .child(SharedString::from(rec.time_label.clone())),
+                                    ),
                             )
                     }))
                     .into_any_element()
@@ -578,6 +612,141 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
         12.0,
     );
 
+    let github_section = animations::fade_up_delayed(
+        card()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(16.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(12.0))
+                    .min_w_0()
+                    .child(
+                        div()
+                            .w(px(36.0))
+                            .h(px(36.0))
+                            .flex_shrink_0()
+                            .rounded(theme::radius_lg())
+                            .bg(rgba(0xffffff0a))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .child(ui_icon("github", 17.0, theme::heading())),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(2.0))
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .gap(px(8.0))
+                                    .child(
+                                        div()
+                                            .text_size(px(14.0))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(theme::heading())
+                                            .child("GitHub Account"),
+                                    )
+                                    .child(
+                                        div()
+                                            .px(px(8.0))
+                                            .py(px(2.0))
+                                            .rounded(theme::radius_full())
+                                            .bg(if has_github {
+                                                theme::success_bg()
+                                            } else {
+                                                rgba(0xffffff0f).into()
+                                            })
+                                            .text_size(px(11.0))
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(if has_github {
+                                                theme::success()
+                                            } else {
+                                                theme::muted()
+                                            })
+                                            .child(if has_github {
+                                                "Connected"
+                                            } else {
+                                                "Not connected"
+                                            }),
+                                    ),
+                            )
+                            .child(div().text_size(px(12.0)).text_color(theme::muted()).child(
+                                if let Some(gh_user) = github_username {
+                                    SharedString::from(format!(
+                                        "Linked as @{gh_user} for repository imports and releases."
+                                    ))
+                                } else if has_github {
+                                    SharedString::from(
+                                        "Connected for repository imports and release fetching.",
+                                    )
+                                } else {
+                                    SharedString::from(
+                                        "Connect GitHub to import repositories and fetch releases automatically.",
+                                    )
+                                },
+                            )),
+                    ),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .flex_shrink_0()
+                    .when(has_github && can_unlink_github, |el| {
+                        el.child(
+                            button(
+                                "overview-gh-unlink",
+                                if app.unlinking_github {
+                                    "Disconnecting..."
+                                } else {
+                                    "Disconnect"
+                                },
+                                ButtonVariant::Danger,
+                                ButtonSize::Sm,
+                                app.unlinking_github,
+                            )
+                            .on_click(cx.listener(|this, _ev, _window, cx| {
+                                this.unlink_github(cx);
+                            })),
+                        )
+                    })
+                    .child(
+                        button_with_icon(
+                            "overview-gh-connect",
+                            "github",
+                            if has_github {
+                                "Reconnect"
+                            } else {
+                                "Connect GitHub"
+                            },
+                            if has_github {
+                                ButtonVariant::Secondary
+                            } else {
+                                ButtonVariant::Primary
+                            },
+                            ButtonSize::Sm,
+                            false,
+                        )
+                        .on_click(cx.listener(|this, _ev, _window, cx| {
+                            this.connect_github(cx);
+                        })),
+                    ),
+            ),
+        ("overview-github", app.route_transition_seq),
+        350,
+        145,
+        12.0,
+    );
+
     div()
         .flex()
         .flex_col()
@@ -585,6 +754,7 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
         .child(header)
         .child(stats_row)
         .child(projects_section)
+        .child(github_section)
         .child(activity_section)
 }
 

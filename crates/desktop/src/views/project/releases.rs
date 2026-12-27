@@ -2,7 +2,7 @@ use comet_core::ProjectConfig;
 use gpui::{Context, FontWeight, SharedString, div, prelude::*, px};
 
 use crate::components::{BadgeTone, ButtonSize, ButtonVariant, badge, button, card};
-use crate::state::{CometApp, format_bytes, format_relative_time};
+use crate::state::{CometApp, format_bytes};
 use crate::theme;
 
 pub(super) fn render_releases_tab(
@@ -126,8 +126,8 @@ pub(super) fn render_releases_tab(
 
 pub(super) fn render_history_tab(app: &CometApp, project: &ProjectConfig) -> impl IntoElement {
     let items: Vec<_> = app
-        .history_records
-        .iter()
+        .merged_history()
+        .into_iter()
         .filter(|r| r.repo.eq_ignore_ascii_case(&project.repo_full_name))
         .collect();
 
@@ -137,7 +137,7 @@ pub(super) fn render_history_tab(app: &CometApp, project: &ProjectConfig) -> imp
                 div()
                     .text_size(px(13.5))
                     .text_color(theme::muted())
-                    .child("No local publish records for this repository yet."),
+                    .child("No publish records for this repository yet."),
             )
             .into_any_element();
     }
@@ -156,17 +156,29 @@ pub(super) fn render_history_tab(app: &CometApp, project: &ProjectConfig) -> imp
                         .flex()
                         .items_center()
                         .justify_between()
+                        .gap(px(10.0))
                         .child(
                             div()
-                                .text_size(px(14.0))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(theme::heading())
-                                .child(SharedString::from(format!("{} — {}", rec.tag, rec.asset))),
+                                .flex()
+                                .items_center()
+                                .gap(px(8.0))
+                                .child(
+                                    div()
+                                        .text_size(px(14.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(theme::heading())
+                                        .child(SharedString::from(format!(
+                                            "{} — {}",
+                                            rec.tag, rec.asset
+                                        ))),
+                                )
+                                .child(badge(rec.source_label, BadgeTone::Neutral)),
                         )
                         .child(
-                            div().text_size(px(11.5)).text_color(theme::subtle()).child(
-                                SharedString::from(format_relative_time(rec.timestamp_unix)),
-                            ),
+                            div()
+                                .text_size(px(11.5))
+                                .text_color(theme::subtle())
+                                .child(SharedString::from(rec.time_label)),
                         ),
                 )
                 .child(

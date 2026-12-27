@@ -1,4 +1,3 @@
-use comet_core::LocalHistoryStore;
 use gpui::{Context, FontWeight, SharedString, div, prelude::*, px};
 
 use crate::components::{BadgeTone, ButtonSize, ButtonVariant, badge, button, card};
@@ -6,16 +5,18 @@ use crate::state::CometApp;
 use crate::theme;
 
 pub(super) fn render_history_tab(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoElement {
-    let filter_raw = app.history_filter_input.read(cx).value().trim().to_string();
-    let filtered = LocalHistoryStore::filter_recent(
-        &app.history_records,
-        if filter_raw.is_empty() {
-            None
-        } else {
-            Some(filter_raw.as_str())
-        },
-        50,
-    );
+    let filter_raw = app
+        .history_filter_input
+        .read(cx)
+        .value()
+        .trim()
+        .to_ascii_lowercase();
+    let filtered: Vec<_> = app
+        .merged_history()
+        .into_iter()
+        .filter(|rec| filter_raw.is_empty() || rec.repo.to_ascii_lowercase().contains(&filter_raw))
+        .take(50)
+        .collect();
 
     div()
         .flex()
@@ -49,7 +50,7 @@ pub(super) fn render_history_tab(app: &CometApp, cx: &mut Context<CometApp>) -> 
                         .child(
                             button(
                                 "hist-clear",
-                                "Clear History",
+                                "Clear Local",
                                 ButtonVariant::Danger,
                                 ButtonSize::Sm,
                                 app.history_records.is_empty(),
@@ -68,7 +69,7 @@ pub(super) fn render_history_tab(app: &CometApp, cx: &mut Context<CometApp>) -> 
                     div()
                         .text_size(px(13.5))
                         .text_color(theme::muted())
-                        .child("No local publish history entries found."),
+                        .child("No publish history entries found."),
                 )
                 .into_any_element()
         } else {
@@ -86,6 +87,7 @@ pub(super) fn render_history_tab(app: &CometApp, cx: &mut Context<CometApp>) -> 
                                 .flex()
                                 .items_center()
                                 .justify_between()
+                                .gap(px(10.0))
                                 .child(
                                     div()
                                         .flex()
@@ -98,13 +100,16 @@ pub(super) fn render_history_tab(app: &CometApp, cx: &mut Context<CometApp>) -> 
                                                 .text_color(theme::heading())
                                                 .child(SharedString::from(rec.repo)),
                                         )
-                                        .child(badge(rec.tag, BadgeTone::Accent)),
+                                        .child(badge(rec.tag, BadgeTone::Accent))
+                                        .child(badge(rec.source_label, BadgeTone::Neutral)),
                                 )
                                 .child(
-                                    div()
-                                        .text_size(px(12.0))
-                                        .text_color(theme::subtle())
-                                        .child(SharedString::from(rec.asset)),
+                                    div().text_size(px(12.0)).text_color(theme::subtle()).child(
+                                        SharedString::from(format!(
+                                            "{} · {}",
+                                            rec.asset, rec.time_label
+                                        )),
+                                    ),
                                 ),
                         )
                         .child(div().flex().flex_wrap().gap(px(6.0)).children(
