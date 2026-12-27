@@ -14,11 +14,16 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     username: user.username,
     email: user.email,
+    githubUsername: user.githubUsername,
+    hasGithubToken: Boolean(user.encryptedGithubToken),
+    hasPassword: Boolean(user.passwordHash),
   });
 }
 
 export async function POST(req: NextRequest) {
-  const user = await getSessionUser();
+  const user =
+    (await authenticateCliRequest(req.headers.get("authorization"))) ??
+    (await getSessionUser());
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

@@ -3,14 +3,16 @@ import { and, eq } from "drizzle-orm";
 
 import { db } from "@/db";
 import { cliTokens } from "@/db/schema";
-import { getSessionUser } from "@/lib/auth";
+import { authenticateCliRequest, getSessionUser } from "@/lib/auth";
 import { isUuid } from "@/lib/validation";
 
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   context: { params: Promise<{ tokenId: string }> },
 ) {
-  const user = await getSessionUser();
+  const user =
+    (await authenticateCliRequest(req.headers.get("authorization"))) ??
+    (await getSessionUser());
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

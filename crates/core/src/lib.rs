@@ -12,7 +12,9 @@ pub mod providers;
 pub mod retry;
 pub mod validate;
 
-pub use api::{CometClient, CreatedProject, WhoamiResponse, WorkspacePayload};
+pub use api::{
+    CliTokenInfo, CloudPublishRecord, CometClient, CreatedProject, WhoamiResponse, WorkspacePayload,
+};
 pub use changelog::{
     CommitEntry, GeneratedChangelog, detect_github_repo, generate_from_git, latest_git_tag,
     read_git_commits,

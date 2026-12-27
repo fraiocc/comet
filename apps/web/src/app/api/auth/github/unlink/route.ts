@@ -1,12 +1,14 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { getSessionUser } from "@/lib/auth";
+import { authenticateCliRequest, getSessionUser } from "@/lib/auth";
 
-export async function POST() {
-  const user = await getSessionUser();
+export async function POST(req: NextRequest) {
+  const user =
+    (await authenticateCliRequest(req.headers.get("authorization"))) ??
+    (await getSessionUser());
   if (!user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }

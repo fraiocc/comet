@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::{CometError, Result};
 use crate::models::{
-    CreateTargetRequest, MinecraftMeta, ProjectConfig, RecordHistoryRequest, TargetConfig,
-    UpdateProjectRequest, UpdateTargetRequest,
+    CreateTargetRequest, MinecraftMeta, ProjectConfig, PublishResultItem, RecordHistoryRequest,
+    TargetConfig, UpdateProjectRequest, UpdateTargetRequest,
 };
 
 const CLI_USER_AGENT: &str = concat!("comet-cli/", env!("CARGO_PKG_VERSION"));
@@ -64,6 +64,51 @@ pub struct WorkspacePayload {
 pub struct WhoamiResponse {
     pub username: String,
     pub email: Option<String>,
+    #[serde(default)]
+    pub github_username: Option<String>,
+    #[serde(default)]
+    pub has_github_token: bool,
+    #[serde(default)]
+    pub has_password: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CliTokenInfo {
+    pub id: String,
+    pub name: String,
+    pub last_used_at: Option<String>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct CliTokensResponse {
+    tokens: Vec<CliTokenInfo>,
+}
+
+#[derive(Debug, Deserialize)]
+struct CreateCliTokenResponse {
+    token: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CloudPublishRecord {
+    pub id: String,
+    pub project_id: String,
+    pub repo_full_name: String,
+    pub project_name: String,
+    pub release_tag: String,
+    pub asset_name: String,
+    pub source: String,
+    #[serde(default)]
+    pub results: Vec<PublishResultItem>,
+    pub created_at: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct CloudHistoryResponse {
+    history: Vec<CloudPublishRecord>,
 }
 
 impl CometClient {
@@ -342,6 +387,77 @@ impl CometClient {
 
         let resp = self.check_status(resp).await?;
         Ok(resp.json::<MinecraftMeta>().await?)
+    }
+
+    pub async fn list_cli_tokens(&self) -> Result<Vec<CliTokenInfo>> {
+        let url = format!("{}/api/cli/tokens", self.base_url);
+        let resp = self
+            .http
+            .get(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .send()
+            .await?;
+
+        let resp = self.check_status(resp).await?;
+        Ok(resp.json::<CliTokensResponse>().await?.tokens)
+    }
+
+    pub async fn create_cli_token(&self, name: &str) -> Result<String> {
+        let url = format!("{}/api/cli/token", self.base_url);
+        let resp = self
+            .http
+            .post(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .json(&serde_json::json!({ "name": name }))
+            .send()
+            .await?;
+
+        let resp = self.check_status(resp).await?;
+        Ok(resp.json::<CreateCliTokenResponse>().await?.token)
+    }
+
+    pub async fn revoke_cli_token(&self, token_id: &str) -> Result<()> {
+        let url = format!("{}/api/cli/tokens/{token_id}", self.base_url);
+        let resp = self
+            .http
+            .delete(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .send()
+            .await?;
+
+        self.check_status(resp).await?;
+        Ok(())
+    }
+
+    pub async fn unlink_github(&self) -> Result<()> {
+        let url = format!("{}/api/auth/github/unlink", self.base_url);
+        let resp = self
+            .http
+            .post(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .send()
+            .await?;
+
+        self.check_status(resp).await?;
+        Ok(())
+    }
+
+    pub async fn fetch_history(&self) -> Result<Vec<CloudPublishRecord>> {
+        let url = format!("{}/api/cli/history", self.base_url);
+        let resp = self
+            .http
+            .get(&url)
+            .header(USER_AGENT, CLI_USER_AGENT)
+            .header(AUTHORIZATION, format!("Bearer {}", self.token))
+            .send()
+            .await?;
+
+        let resp = self.check_status(resp).await?;
+        Ok(resp.json::<CloudHistoryResponse>().await?.history)
     }
 
     async fn check_status(&self, resp: reqwest::Response) -> Result<reqwest::Response> {

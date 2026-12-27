@@ -1,11 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 
 import { db } from "@/db";
 import { projects, publishHistory, type PublishResultItem } from "@/db/schema";
-import { authenticateCliRequest } from "@/lib/auth";
+import { authenticateCliRequest, getSessionUser } from "@/lib/auth";
 import { sendDiscordReleaseEmbed } from "@/lib/discord";
 import { isUuid } from "@/lib/validation";
+
+export async function GET(req: NextRequest) {
+  const user =
+    (await authenticateCliRequest(req.headers.get("authorization"))) ??
+    (await getSessionUser());
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const rows = await db
+    .select({
+      id: publishHistory.id,
+      projectId: publishHistory.projectId,
+      repoFullName: projects.repoFullName,
+      projectName: projects.displayName,
+      releaseTag: publishHistory.releaseTag,
+      assetName: publishHistory.assetName,
+      source: publishHistory.source,
+      results: publishHistory.results,
+      createdAt: publishHistory.createdAt,
+    })
+    .from(publishHistory)
+    .innerJoin(projects, eq(publishHistory.projectId, projects.id))
+    .where(eq(projects.userId, user.id))
+    .orderBy(desc(publishHistory.createdAt))
+    .limit(50);
+
+  return NextResponse.json({ history: rows });
+}
 
 export async function POST(req: NextRequest) {
   const user = await authenticateCliRequest(req.headers.get("authorization"));
