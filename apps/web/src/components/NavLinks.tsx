@@ -16,7 +16,7 @@ export function NavLinks({ items }: NavLinksProps) {
   const pathname = usePathname();
 
   return (
-    <div className="hidden items-center gap-8 md:flex">
+    <div className="hidden items-center gap-1 md:flex">
       {items.map((item) => {
         const active =
           pathname === item.href ||
@@ -25,8 +25,10 @@ export function NavLinks({ items }: NavLinksProps) {
           <Link
             key={item.href}
             href={item.href}
-            className={`text-[15px] font-medium transition-colors duration-150 ${
-              active ? "text-white" : "text-[var(--muted)] hover:text-white"
+            className={`rounded-full px-3 py-1.5 text-sm font-medium transition-colors duration-150 ${
+              active
+                ? "bg-white/[0.07] text-white"
+                : "text-[var(--muted)] hover:bg-white/[0.04] hover:text-white"
             }`}
           >
             {item.label}

@@ -455,7 +455,7 @@ export function ProjectDetailClient({
       {activeTab === "targets" && (
         <section className="animate-fade-up space-y-5">
           {targetList.length === 0 ? (
-            <Surface className="flex flex-col items-center justify-center rounded-[24px] px-8 py-20 text-center">
+            <Surface className="flex flex-col items-center justify-center px-8 py-20 text-center">
               <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
                 <LayersIcon className="h-5 w-5" />
               </span>
@@ -477,7 +477,7 @@ export function ProjectDetailClient({
           ) : (
             <div className="grid gap-4 lg:grid-cols-2">
               {targetList.map((target) => (
-                <Surface key={target.id} className="flex flex-col justify-between rounded-[24px] p-6">
+                <Surface key={target.id} className="flex flex-col justify-between p-6">
                   <div>
                     <div className="flex items-start justify-between gap-3">
                       <div>
@@ -645,11 +645,11 @@ export function ProjectDetailClient({
               <div className="h-20 animate-pulse rounded-2xl bg-[var(--surface)]" />
             </div>
           ) : releases.length === 0 ? (
-            <Surface className="rounded-[24px] px-8 py-16 text-center text-sm text-[var(--muted)]">
+            <Surface className="px-8 py-16 text-center text-sm text-[var(--muted)]">
               {t("noReleases")}
             </Surface>
           ) : (
-            <div className="space-y-2 rounded-[24px] bg-[var(--surface)] p-3 ring-1 ring-inset ring-white/[0.05]">
+            <Surface className="space-y-2 p-3">
               {releases.map((rel, index) => (
                 <div
                   key={rel.id}
@@ -703,7 +703,7 @@ export function ProjectDetailClient({
                   </LinkButton>
                 </div>
               ))}
-            </div>
+            </Surface>
           )}
         </section>
       )}
@@ -711,7 +711,7 @@ export function ProjectDetailClient({
       {activeTab === "history" && (
         <section className="animate-fade-up space-y-3">
           {initialHistory.length === 0 ? (
-            <Surface className="flex flex-col items-center justify-center rounded-[24px] px-8 py-16 text-center">
+            <Surface className="flex flex-col items-center justify-center px-8 py-16 text-center">
               <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent-soft)] text-[var(--accent)]">
                 <TerminalIcon className="h-5 w-5" />
               </span>
@@ -721,7 +721,7 @@ export function ProjectDetailClient({
               </p>
             </Surface>
           ) : (
-            <div className="space-y-2 rounded-[24px] bg-[var(--surface)] p-3 ring-1 ring-inset ring-white/[0.05]">
+            <Surface className="space-y-2 p-3">
               {initialHistory.map((item) => (
                 <div
                   key={item.id}
@@ -780,14 +780,14 @@ export function ProjectDetailClient({
                   </span>
                 </div>
               ))}
-            </div>
+            </Surface>
           )}
         </section>
       )}
 
       {activeTab === "settings" && (
         <section className="animate-fade-up grid gap-6 lg:grid-cols-12">
-          <Surface className="rounded-[24px] p-7 lg:col-span-7">
+          <Surface className="p-7 lg:col-span-7">
             <h2 className="text-lg font-semibold text-white">{t("settingsTitle")}</h2>
             <p className="mt-1 text-sm text-[var(--muted)]">{t("settingsSubtitle")}</p>
 
@@ -859,7 +859,7 @@ export function ProjectDetailClient({
           </Surface>
 
           <div className="space-y-5 lg:col-span-5">
-            <Surface className="rounded-[24px] p-7">
+            <Surface className="p-7">
               <div className="flex items-center gap-3">
                 <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
                   <TerminalIcon className="h-4 w-4" />
@@ -883,7 +883,7 @@ export function ProjectDetailClient({
               </div>
             </Surface>
 
-            <Surface className="rounded-[24px] p-7">
+            <Surface className="p-7">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-white">{t("badgeTitle")}</h2>
                 <div className="flex items-center gap-1 rounded-full bg-[var(--bg)]/70 p-1">
@@ -931,7 +931,7 @@ export function ProjectDetailClient({
               </div>
             </Surface>
 
-            <Surface className="rounded-[24px] p-7">
+            <Surface className="p-7">
               <h2 className="text-base font-semibold text-white">{t("dangerZoneTitle")}</h2>
               <p className="mt-2 text-sm leading-relaxed text-[var(--muted)]">
                 {t("dangerZoneDesc")}

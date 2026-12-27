@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { CometLogo } from "@/components/ui/CometLogo";
 import { FormAlert } from "@/components/ui/FieldError";
 import { ArrowRightIcon } from "@/components/ui/Icons";
+import { Surface } from "@/components/ui/Surface";
 
 interface DesktopAuthClientProps {
   invalid: boolean;
@@ -69,7 +70,7 @@ export function DesktopAuthClient({
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-5 py-12">
-      <div className="w-full max-w-[440px] overflow-hidden rounded-[28px] bg-[#121116] p-8 ring-1 ring-inset ring-white/[0.08]">
+      <Surface className="w-full max-w-[440px] overflow-hidden p-8">
         <div className="flex flex-col items-center text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#191822] ring-1 ring-inset ring-white/[0.08]">
             <CometLogo size={36} />
@@ -139,7 +140,7 @@ export function DesktopAuthClient({
             </>
           )}
         </div>
-      </div>
+      </Surface>
     </div>
   );
 }

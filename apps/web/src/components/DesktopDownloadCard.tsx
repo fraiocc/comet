@@ -70,11 +70,11 @@ export function DesktopDownloadCard({ repoUrl }: DesktopDownloadCardProps) {
   const releasePageUrl = `${cleanRepo}/releases/tag/${tag}`;
 
   return (
-    <div className="overflow-hidden rounded-[28px] bg-[#121116] ring-1 ring-inset ring-white/[0.08]">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.06] px-6 py-5 sm:px-8">
+    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111116]">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.06] px-6 py-4 sm:px-7">
         <div className="flex items-center gap-3.5">
-          <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#191822] ring-1 ring-inset ring-white/[0.08]">
-            <CometLogo size={28} />
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.08] bg-[#17161e]">
+            <CometLogo size={24} />
           </div>
           <div>
             <div className="flex items-center gap-2.5">
@@ -138,20 +138,20 @@ export function DesktopDownloadCard({ repoUrl }: DesktopDownloadCardProps) {
           <span className="font-mono text-xs text-[var(--subtle)]">{active.arch}</span>
         </div>
 
-        <div className="mt-6 grid gap-3 border-t border-white/[0.06] pt-5 sm:grid-cols-3">
-          <div className="rounded-2xl bg-[var(--bg)]/70 px-4 py-3 ring-1 ring-inset ring-white/[0.05]">
+        <div className="mt-6 grid divide-y divide-white/[0.06] border-t border-white/[0.06] pt-5 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div className="pb-4 sm:pb-0 sm:pr-5">
             <p className="text-xs font-medium text-white">{t("desktopFeat1Title")}</p>
             <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
               {t("desktopFeat1Desc")}
             </p>
           </div>
-          <div className="rounded-2xl bg-[var(--bg)]/70 px-4 py-3 ring-1 ring-inset ring-white/[0.05]">
+          <div className="py-4 sm:px-5 sm:py-0">
             <p className="text-xs font-medium text-white">{t("desktopFeat2Title")}</p>
             <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
               {t("desktopFeat2Desc")}
             </p>
           </div>
-          <div className="rounded-2xl bg-[var(--bg)]/70 px-4 py-3 ring-1 ring-inset ring-white/[0.05]">
+          <div className="pt-4 sm:pl-5 sm:pt-0">
             <p className="text-xs font-medium text-white">{t("desktopFeat3Title")}</p>
             <p className="mt-1 text-xs leading-relaxed text-[var(--muted)]">
               {t("desktopFeat3Desc")}

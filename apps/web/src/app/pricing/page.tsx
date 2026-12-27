@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { Footer } from "@/components/Footer";
 import { Navbar } from "@/components/Navbar";
 import { LinkButton } from "@/components/ui/Button";
+import { Surface } from "@/components/ui/Surface";
 import {
   ArrowRightIcon,
   CheckIcon,
@@ -58,7 +59,7 @@ export default async function PricingPage() {
         </section>
 
         <section className="animate-fade-up-delay-1 grid gap-6 lg:grid-cols-12">
-          <div className="flex flex-col justify-between rounded-[28px] bg-[#121116] p-8 ring-1 ring-inset ring-white/[0.08] sm:p-10 lg:col-span-7">
+          <Surface className="flex flex-col justify-between p-8 sm:p-10 lg:col-span-7">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <span className="text-sm font-medium text-white">{t("planName")}</span>
@@ -101,9 +102,9 @@ export default async function PricingPage() {
                 <ArrowRightIcon />
               </LinkButton>
             </div>
-          </div>
+          </Surface>
 
-          <div className="flex flex-col justify-between rounded-[28px] bg-[#121116] p-8 ring-1 ring-inset ring-white/[0.06] sm:p-10 lg:col-span-5">
+          <Surface className="flex flex-col justify-between p-8 sm:p-10 lg:col-span-5">
             <div>
               <div className="flex items-center gap-3">
                 <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[var(--bg)]/80 text-white">
@@ -159,7 +160,7 @@ export default async function PricingPage() {
                 <ExternalLinkIcon className="h-3.5 w-3.5" />
               </LinkButton>
             </div>
-          </div>
+          </Surface>
         </section>
 
         <section className="mt-20 border-y border-white/[0.06] py-14">

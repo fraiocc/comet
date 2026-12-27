@@ -138,27 +138,27 @@ export function DashboardClient({
 
       <FormAlert message={error} />
 
-      <section className="animate-fade-up-delay-1 grid grid-cols-3 gap-2.5 sm:gap-4">
-        <Surface className="rounded-2xl p-3.5 sm:p-5">
+      <section className="animate-fade-up-delay-1 grid grid-cols-3 gap-2.5 sm:gap-3.5">
+        <Surface className="p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-medium text-[var(--muted)] sm:text-xs">
               {t("statProjects")}
             </p>
             <FolderIcon className="hidden h-4 w-4 text-[var(--subtle)] sm:block" />
           </div>
-          <p className="mt-1.5 text-xl font-semibold tracking-tight text-white sm:mt-2.5 sm:text-2xl">
+          <p className="mt-1.5 text-xl font-semibold tracking-tight text-white sm:mt-2 sm:text-2xl">
             {projects.length}
           </p>
         </Surface>
 
-        <Surface className="rounded-2xl p-3.5 sm:p-5">
+        <Surface className="p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-medium text-[var(--muted)] sm:text-xs">
               {t("statActiveTargets")}
             </p>
             <CheckIcon className="hidden h-4 w-4 text-[var(--success)]/75 sm:block" />
           </div>
-          <div className="mt-1.5 flex items-center gap-2 sm:mt-2.5">
+          <div className="mt-1.5 flex items-center gap-2 sm:mt-2">
             <p className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
               {totalActiveTargets}
             </p>
@@ -168,14 +168,14 @@ export function DashboardClient({
           </div>
         </Surface>
 
-        <Surface className="rounded-2xl p-3.5 sm:p-5">
+        <Surface className="p-3.5 sm:p-4">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-medium text-[var(--muted)] sm:text-xs">
               {t("statPublishes")}
             </p>
             <TerminalIcon className="hidden h-4 w-4 text-[var(--accent)]/75 sm:block" />
           </div>
-          <div className="mt-1.5 flex flex-wrap items-baseline gap-2 sm:mt-2.5">
+          <div className="mt-1.5 flex flex-wrap items-baseline gap-2 sm:mt-2">
             <p className="text-xl font-semibold tracking-tight text-white sm:text-2xl">
               {recentPublishes.length}
             </p>
@@ -213,7 +213,7 @@ export function DashboardClient({
         </div>
 
         {projects.length === 0 ? (
-          <Surface className="flex flex-col items-center justify-center rounded-2xl px-6 py-14 text-center sm:rounded-[24px] sm:px-8 sm:py-16">
+          <Surface className="flex flex-col items-center justify-center px-6 py-14 text-center sm:px-8 sm:py-16">
             <p className="text-lg font-semibold text-white">{t("noProjectsTitle")}</p>
             <p className="mt-2 max-w-md text-sm leading-relaxed text-[var(--muted)]">
               {t("noProjects")}
@@ -230,7 +230,7 @@ export function DashboardClient({
             </Button>
           </Surface>
         ) : visibleProjects.length === 0 ? (
-          <Surface className="rounded-2xl px-6 py-10 text-center text-sm text-[var(--muted)]">
+          <Surface className="px-6 py-10 text-center text-sm text-[var(--muted)]">
             {t("noMatchingRepos")}
           </Surface>
         ) : (
@@ -239,7 +239,7 @@ export function DashboardClient({
               <Link key={project.id} href={`/projects/${project.id}`} className="group block min-w-0">
                 <Surface
                   interactive
-                  className="flex h-full flex-col justify-between rounded-2xl p-4 sm:p-5"
+                  className="flex h-full flex-col justify-between p-5"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
@@ -259,13 +259,13 @@ export function DashboardClient({
                     <ArrowRightIcon className="mt-1 h-4 w-4 shrink-0 text-[var(--subtle)] transition-all duration-150 group-hover:translate-x-0.5 group-hover:text-white" />
                   </div>
 
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[var(--bg)]/60 px-3 py-2.5">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="mt-5 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-white/[0.04]">
+                    <div className="flex flex-wrap items-center gap-2">
                       {project.targetKinds.length > 0 ? (
                         project.targetKinds.map((kind) => (
                           <span
                             key={kind}
-                            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--surface)] px-2 py-0.5 text-xs font-medium capitalize text-white/90"
+                            className="inline-flex items-center gap-1.5 text-xs font-medium capitalize text-white/85"
                           >
                             <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
                             {kind}
@@ -278,7 +278,7 @@ export function DashboardClient({
                       )}
                     </div>
 
-                    <span className="shrink-0 font-mono text-xs text-[var(--muted)]">
+                    <span className="shrink-0 font-mono text-xs text-[var(--subtle)]">
                       {project.assetPattern}
                     </span>
                   </div>
@@ -290,7 +290,7 @@ export function DashboardClient({
       </section>
 
       <section className="animate-fade-up-delay-2 grid gap-4 lg:grid-cols-12">
-        <Surface className="rounded-2xl p-5 lg:col-span-7">
+        <Surface className="p-5 lg:col-span-7">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-white">{t("recentActivityTitle")}</h2>
             {recentPublishes.length > 0 && (
@@ -354,7 +354,7 @@ export function DashboardClient({
         </Surface>
 
         <div className="space-y-4 lg:col-span-5">
-          <Surface className="rounded-2xl p-5">
+          <Surface className="p-5">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg)]/70 text-white">
@@ -407,7 +407,7 @@ export function DashboardClient({
             </div>
           </Surface>
 
-          <Surface className="rounded-2xl p-5">
+          <Surface className="p-5">
             <div className="flex items-center gap-3">
               <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--bg)]/70 text-[#8296ff]">
                 <TerminalIcon className="h-5 w-5" />

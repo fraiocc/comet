@@ -19,7 +19,7 @@ export function Surface({
   return (
     <div
       className={[
-        "rounded-3xl ring-1 ring-inset ring-white/[0.045]",
+        "rounded-2xl ring-1 ring-inset ring-white/[0.045]",
         bg,
         hover,
         className ?? "",

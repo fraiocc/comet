@@ -58,8 +58,8 @@ export function DownloadInstallPanel({ baseUrl, repoUrl }: DownloadInstallPanelP
   }
 
   return (
-    <div className="overflow-hidden rounded-[28px] bg-[#121116] ring-1 ring-inset ring-white/[0.08]">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-6 py-4 sm:px-8">
+    <div className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#111116]">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] px-6 py-4 sm:px-7">
         <div className="flex flex-wrap items-center gap-1.5">
           {(["powershell", "cmd", "unix", "cargo"] as const).map((tab) => {
             const active = activeTab === tab;

@@ -192,34 +192,170 @@ export default async function HomePage() {
           </div>
         </section>
 
-        <section className="mt-16 sm:mt-24">
-          <div className="overflow-hidden rounded-[28px] bg-[#121116] p-7 ring-1 ring-inset ring-white/[0.08] sm:p-10">
-            <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-              <div className="max-w-xl space-y-3">
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-[#191822] ring-1 ring-inset ring-white/[0.08]">
-                    <CometLogo size={24} />
-                  </div>
-                  <span className="rounded-full bg-[#1a6dff]/15 px-3 py-1 font-mono text-xs font-medium text-[#9cc4ff] ring-1 ring-inset ring-[#1a6dff]/30">
-                    {t("desktopPill", { version: DESKTOP_VERSION })}
-                  </span>
+        <section className="mt-20 grid items-center gap-10 border-t border-white/[0.06] pt-16 sm:mt-28 sm:pt-20 lg:grid-cols-12 lg:gap-12">
+          <div className="min-w-0 space-y-6 lg:col-span-5">
+            <p className="font-mono text-xs uppercase tracking-[0.14em] text-[#9cc4ff]">
+              {t("desktopPill", { version: DESKTOP_VERSION })}
+            </p>
+            <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-4xl">
+              {t("desktopTitle")}
+            </h2>
+            <p className="text-sm leading-relaxed text-[var(--muted)] sm:text-base">
+              {t("desktopSubtitle")}
+            </p>
+
+            <div className="space-y-3 pt-1 text-sm text-[var(--muted)]">
+              <div className="flex items-center justify-between border-b border-white/[0.05] pb-3">
+                <span className="font-medium text-white">Runtime</span>
+                <span className="font-mono text-xs text-[var(--subtle)]">Rust &amp; GPUI</span>
+              </div>
+              <div className="flex items-center justify-between border-b border-white/[0.05] pb-3">
+                <span className="font-medium text-white">Updates</span>
+                <span className="font-mono text-xs text-[var(--subtle)]">Built-in Auto-Updater</span>
+              </div>
+              <div className="flex items-center justify-between pb-1">
+                <span className="font-medium text-white">Platforms</span>
+                <span className="font-mono text-xs text-[var(--subtle)]">Windows · Linux · macOS</span>
+              </div>
+            </div>
+
+            <div className="pt-2">
+              <LinkButton href="/download" variant="primary" size="lg">
+                {t("desktopCta")}
+                <ArrowRightIcon />
+              </LinkButton>
+            </div>
+          </div>
+
+          <div className="min-w-0 lg:col-span-7">
+            <div className="overflow-hidden rounded-2xl bg-[#0b0b10] shadow-[0_24px_72px_rgba(0,0,0,0.55)] ring-1 ring-inset ring-white/[0.07]">
+              <div className="flex h-9 items-center justify-between border-b border-white/[0.06] bg-[#0e0d14] px-3.5">
+                <div className="flex items-center gap-2">
+                  <CometLogo size={15} />
+                  <span className="text-xs font-semibold text-white">Comet</span>
+                  <span className="text-[11px] text-[var(--subtle)]">/</span>
+                  <span className="text-xs text-[var(--muted)]">Publish</span>
                 </div>
-                <h2 className="text-2xl font-semibold tracking-tight text-white sm:text-3xl">
-                  {t("desktopTitle")}
-                </h2>
-                <p className="text-sm leading-relaxed text-[var(--muted)] sm:text-base">
-                  {t("desktopSubtitle")}
-                </p>
+                <div className="flex items-center gap-3">
+                  <span className="rounded-full bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-[var(--muted)]">
+                    v{DESKTOP_VERSION}
+                  </span>
+                  <div className="flex items-center gap-2.5 text-[var(--subtle)]" aria-hidden="true">
+                    <svg viewBox="0 0 16 16" fill="none" className="h-3 w-3">
+                      <path d="M3 8H13" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                    <svg viewBox="0 0 16 16" fill="none" className="h-3 w-3">
+                      <rect x="3" y="3" width="10" height="10" rx="2.2" stroke="currentColor" strokeWidth="1.5" />
+                    </svg>
+                    <svg viewBox="0 0 16 16" fill="none" className="h-3 w-3">
+                      <path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+                    </svg>
+                  </div>
+                </div>
               </div>
 
-              <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center lg:flex-col lg:items-end">
-                <LinkButton href="/download" variant="primary" size="lg">
-                  {t("desktopCta")}
-                  <ArrowRightIcon />
-                </LinkButton>
-                <span className="text-center font-mono text-xs text-[var(--subtle)] lg:text-right">
-                  Windows · Linux · macOS
-                </span>
+              <div className="grid sm:grid-cols-12">
+                <div className="hidden border-r border-white/[0.05] bg-[#0c0b10] p-3 sm:col-span-4 sm:flex sm:flex-col sm:justify-between">
+                  <div className="space-y-1">
+                    <div className="rounded-lg px-2.5 py-1.5 text-xs text-[var(--muted)]">
+                      Overview
+                    </div>
+                    <div className="rounded-lg bg-white/[0.08] px-2.5 py-1.5 text-xs font-medium text-white">
+                      Publish
+                    </div>
+                    <div className="rounded-lg px-2.5 py-1.5 text-xs text-[var(--muted)]">
+                      CLI Tools
+                    </div>
+
+                    <div className="pt-4">
+                      <p className="px-2.5 text-[10px] font-semibold uppercase tracking-wider text-[var(--subtle)]">
+                        Projects
+                      </p>
+                      <div className="mt-1.5 space-y-1">
+                        <div className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-[#d6d7e6]">
+                          <span className="flex items-center gap-2">
+                            <span className="flex h-4 w-4 items-center justify-center rounded bg-[var(--accent-soft)] text-[9px] font-semibold text-[var(--accent)]">
+                              P
+                            </span>
+                            placard
+                          </span>
+                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
+                        </div>
+                        <div className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-xs text-[var(--muted)]">
+                          <span className="flex items-center gap-2">
+                            <span className="flex h-4 w-4 items-center justify-center rounded bg-[var(--accent-soft)] text-[9px] font-semibold text-[var(--accent)]">
+                              F
+                            </span>
+                            frpass
+                          </span>
+                          <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-6 flex items-center gap-2 rounded-lg bg-[#121116] px-2.5 py-2 ring-1 ring-inset ring-white/[0.045]">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[10px] font-semibold text-[var(--accent)]">
+                      R
+                    </span>
+                    <span className="truncate text-[11px] font-medium text-white">@ruewi</span>
+                  </div>
+                </div>
+
+                <div className="space-y-4 p-4 sm:col-span-8 sm:p-5">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-semibold text-white">Release Published</p>
+                      <p className="font-mono text-[11px] text-[var(--muted)]">
+                        fraiocc/placard · v1.7.1
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-[var(--success-bg)] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[var(--success)]">
+                      100%
+                    </span>
+                  </div>
+
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                    <div className="h-full w-full rounded-full bg-[var(--success)]" />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div className="rounded-xl bg-[#121116] p-3 ring-1 ring-inset ring-white/[0.05]">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-white">Modrinth</span>
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
+                      </div>
+                      <p className="mt-1 font-mono text-[11px] text-[var(--muted)]">u3xGW4Sy</p>
+                      <p className="mt-2 font-mono text-[10px] text-[var(--success)]">Published</p>
+                    </div>
+                    <div className="rounded-xl bg-[#121116] p-3 ring-1 ring-inset ring-white/[0.05]">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-white">Hangar</span>
+                        <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
+                      </div>
+                      <p className="mt-1 font-mono text-[11px] text-[var(--muted)]">Fraio/Placard</p>
+                      <p className="mt-2 font-mono text-[10px] text-[var(--success)]">Published</p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1.5 rounded-xl bg-[#09090c]/85 p-3 font-mono text-[11px]">
+                    <div className="flex items-center gap-2 text-[#d6d7e6]">
+                      <span className="text-[var(--subtle)]">01</span>
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#9cc4ff]" />
+                      <span className="truncate">Resolved v1.7.1 — placard-1.7.1.jar</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[#d6d7e6]">
+                      <span className="text-[var(--subtle)]">02</span>
+                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
+                      <span className="truncate">Verified SHA-256 &amp; velocity split JAR</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[var(--success)]">
+                      <span className="text-[var(--subtle)]">03</span>
+                      <span className="h-1.5 w-1.5 rounded-full bg-[var(--success)]" />
+                      <span className="truncate">Published to 2/2 targets in 1.4s</span>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
