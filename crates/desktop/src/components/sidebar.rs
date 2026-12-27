@@ -1,7 +1,7 @@
 use comet_core::ProjectConfig;
-use gpui::{Context, FontWeight, SharedString, div, prelude::*, px, relative};
+use gpui::{Context, FontWeight, SharedString, div, prelude::*, px, relative, rgba};
 
-use crate::components::status_dot;
+use crate::components::{status_dot, ui_icon};
 use crate::route::{Route, ToolTab};
 use crate::state::CometApp;
 use crate::theme;
@@ -14,9 +14,15 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
     let username = app
         .account
         .as_ref()
-        .map(|u| format!("@{}", u.username))
-        .unwrap_or_else(|| "@local".to_string());
-    let display_name = app
+        .map(|u| u.username.clone())
+        .unwrap_or_else(|| "local".to_string());
+    let avatar_initial = username
+        .chars()
+        .next()
+        .unwrap_or('C')
+        .to_uppercase()
+        .to_string();
+    let subtitle = app
         .account
         .as_ref()
         .and_then(|u| u.email.clone())
@@ -33,12 +39,15 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
         .flex_col()
         .child(
             div()
-                .p(px(12.0))
+                .px(px(12.0))
+                .pt(px(14.0))
+                .pb(px(10.0))
                 .flex()
                 .flex_col()
-                .gap(px(4.0))
+                .gap(px(3.0))
                 .child(nav_item(
                     "nav-overview",
+                    "folder",
                     "Overview",
                     matches!(active_route, Route::Overview),
                     cx.listener(|this, _ev, _window, cx| {
@@ -47,6 +56,7 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
                 ))
                 .child(nav_item(
                     "nav-publish",
+                    "rocket",
                     "Publish",
                     matches!(active_route, Route::Publish),
                     cx.listener(|this, _ev, _window, cx| {
@@ -55,6 +65,7 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
                 ))
                 .child(nav_item(
                     "nav-tools",
+                    "terminal",
                     "CLI Tools",
                     matches!(active_route, Route::Tools(_)),
                     cx.listener(|this, _ev, _window, cx| {
@@ -67,27 +78,31 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
                 .flex_1()
                 .min_h_0()
                 .px(px(12.0))
-                .pt(px(8.0))
+                .pt(px(10.0))
                 .flex()
                 .flex_col()
                 .gap(px(8.0))
                 .child(
                     div()
-                        .px(px(8.0))
+                        .px(px(10.0))
                         .flex()
                         .items_center()
                         .justify_between()
                         .child(
                             div()
-                                .text_size(px(11.0))
+                                .text_size(px(10.5))
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(theme::subtle())
                                 .child("PROJECTS"),
                         )
                         .child(
                             div()
-                                .text_size(px(11.0))
-                                .text_color(theme::subtle())
+                                .px(px(7.0))
+                                .py(px(1.5))
+                                .rounded(theme::radius_full())
+                                .bg(rgba(0xffffff0a))
+                                .text_size(px(10.5))
+                                .text_color(theme::muted())
                                 .child(project_count.to_string()),
                         ),
                 )
@@ -112,7 +127,7 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
                                 .unwrap_or('C')
                                 .to_uppercase()
                                 .to_string();
-                            let has_enabled = project.targets.iter().any(|t| t.enabled);
+                            let active_count = project.targets.iter().filter(|t| t.enabled).count();
                             let display_name = SharedString::from(project.display_name.clone());
                             let id = SharedString::from(format!("sidebar-proj-{}", project.id));
 
@@ -122,11 +137,11 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
                                 .py(px(8.0))
                                 .rounded(theme::radius_lg())
                                 .bg(if is_active {
-                                    theme::surface_2()
+                                    rgba(0xffffff14).into()
                                 } else {
                                     gpui::transparent_black()
                                 })
-                                .hover(|s| s.bg(theme::surface_hover()))
+                                .hover(|s| s.bg(rgba(0xffffff0c)))
                                 .cursor_pointer()
                                 .flex()
                                 .items_center()
@@ -148,7 +163,7 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
                                                 .rounded(theme::radius_sm())
                                                 .bg(theme::accent_soft())
                                                 .text_color(theme::accent())
-                                                .text_size(px(11.5))
+                                                .text_size(px(11.0))
                                                 .font_weight(FontWeight::SEMIBOLD)
                                                 .flex()
                                                 .items_center()
@@ -159,24 +174,29 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
                                         .child(
                                             div()
                                                 .text_size(px(13.0))
+                                                .font_weight(if is_active {
+                                                    FontWeight::SEMIBOLD
+                                                } else {
+                                                    FontWeight::MEDIUM
+                                                })
                                                 .text_color(if is_active {
                                                     theme::heading()
                                                 } else {
-                                                    theme::text()
+                                                    theme::muted()
                                                 })
                                                 .truncate()
                                                 .child(display_name),
                                         ),
                                 )
-                                .child(status_dot(
+                                .child(div().flex().items_center().gap(px(6.0)).child(status_dot(
                                     SharedString::from(format!("proj-dot-{}", project.id)),
-                                    if has_enabled {
+                                    if active_count > 0 {
                                         theme::success()
                                     } else {
                                         theme::subtle()
                                     },
                                     false,
-                                ))
+                                )))
                         })),
                 ),
         )
@@ -305,7 +325,8 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
                 .border_color(theme::border_subtle())
                 .child(
                     div()
-                        .p(px(10.0))
+                        .px(px(10.0))
+                        .py(px(9.0))
                         .rounded(theme::radius_lg())
                         .bg(theme::surface())
                         .border_1()
@@ -317,54 +338,80 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
                         .child(
                             div()
                                 .flex()
-                                .flex_col()
+                                .items_center()
+                                .gap(px(9.0))
                                 .min_w_0()
                                 .child(
                                     div()
-                                        .text_size(px(13.0))
-                                        .font_weight(FontWeight::MEDIUM)
-                                        .text_color(theme::heading())
-                                        .truncate()
-                                        .child(display_name),
+                                        .w(px(28.0))
+                                        .h(px(28.0))
+                                        .flex_shrink_0()
+                                        .rounded(theme::radius_full())
+                                        .bg(theme::accent_soft())
+                                        .text_color(theme::accent())
+                                        .text_size(px(12.0))
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .child(avatar_initial),
                                 )
                                 .child(
                                     div()
-                                        .text_size(px(11.5))
-                                        .text_color(theme::muted())
-                                        .truncate()
-                                        .child(username),
+                                        .flex()
+                                        .flex_col()
+                                        .min_w_0()
+                                        .child(
+                                            div()
+                                                .text_size(px(12.5))
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(theme::heading())
+                                                .truncate()
+                                                .child(SharedString::from(format!("@{username}"))),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_size(px(11.0))
+                                                .text_color(theme::muted())
+                                                .truncate()
+                                                .child(subtitle),
+                                        ),
                                 ),
                         )
                         .child(if app.account.is_some() {
                             div()
                                 .id("sidebar-signout")
-                                .px(px(9.0))
-                                .py(px(5.0))
-                                .rounded(theme::radius_sm())
-                                .bg(theme::surface_2())
-                                .hover(|s| s.bg(theme::danger_bg()).text_color(theme::danger()))
-                                .text_size(px(11.5))
-                                .text_color(theme::muted())
+                                .w(px(28.0))
+                                .h(px(28.0))
+                                .flex_shrink_0()
+                                .rounded(theme::radius_md())
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .hover(|s| s.bg(theme::danger_bg()))
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _ev, _window, cx| {
                                     this.sign_out(cx);
                                 }))
-                                .child("Sign out")
+                                .child(ui_icon("logout", 14.0, theme::muted()))
+                                .into_any_element()
                         } else {
                             div()
                                 .id("sidebar-signin")
-                                .px(px(9.0))
+                                .px(px(10.0))
                                 .py(px(5.0))
-                                .rounded(theme::radius_sm())
-                                .bg(theme::accent_soft())
-                                .hover(|s| s.bg(theme::primary_blue()).text_color(theme::heading()))
+                                .rounded(theme::radius_full())
+                                .bg(theme::primary_blue())
+                                .hover(|s| s.bg(theme::primary_blue_hover()))
                                 .text_size(px(11.5))
-                                .text_color(theme::accent())
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme::heading())
                                 .cursor_pointer()
                                 .on_click(cx.listener(|this, _ev, _window, cx| {
                                     this.navigate(Route::Auth, cx);
                                 }))
                                 .child("Sign in")
+                                .into_any_element()
                         }),
                 ),
         )
@@ -372,28 +419,32 @@ pub fn render_sidebar(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoEl
 
 fn nav_item(
     id: &'static str,
+    icon_name: &'static str,
     label: &'static str,
     active: bool,
     on_click: impl Fn(&gpui::ClickEvent, &mut gpui::Window, &mut gpui::App) + 'static,
 ) -> impl IntoElement {
+    let icon_col = if active {
+        theme::heading()
+    } else {
+        theme::muted()
+    };
+
     div()
         .id(id)
         .px(px(12.0))
         .py(px(9.0))
         .rounded(theme::radius_lg())
         .bg(if active {
-            theme::surface_2()
+            rgba(0xffffff14).into()
         } else {
             gpui::transparent_black()
         })
-        .border_1()
-        .border_color(if active {
-            theme::border_subtle()
-        } else {
-            gpui::transparent_black()
-        })
-        .hover(|s| s.bg(theme::surface_hover()))
+        .hover(|s| s.bg(rgba(0xffffff0c)).text_color(theme::heading()))
         .cursor_pointer()
+        .flex()
+        .items_center()
+        .gap(px(10.0))
         .text_size(px(13.5))
         .font_weight(if active {
             FontWeight::SEMIBOLD
@@ -406,5 +457,6 @@ fn nav_item(
             theme::muted()
         })
         .on_click(on_click)
+        .child(ui_icon(icon_name, 15.0, icon_col))
         .child(label)
 }

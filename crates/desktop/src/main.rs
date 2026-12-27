@@ -30,6 +30,14 @@ impl AssetSource for EmbeddedAssets {
             "icons/win-maximize.svg" => Some(include_bytes!("../assets/icons/win-maximize.svg")),
             "icons/win-restore.svg" => Some(include_bytes!("../assets/icons/win-restore.svg")),
             "icons/win-close.svg" => Some(include_bytes!("../assets/icons/win-close.svg")),
+            "icons/folder.svg" => Some(include_bytes!("../assets/icons/folder.svg")),
+            "icons/rocket.svg" => Some(include_bytes!("../assets/icons/rocket.svg")),
+            "icons/terminal.svg" => Some(include_bytes!("../assets/icons/terminal.svg")),
+            "icons/plus.svg" => Some(include_bytes!("../assets/icons/plus.svg")),
+            "icons/refresh.svg" => Some(include_bytes!("../assets/icons/refresh.svg")),
+            "icons/check.svg" => Some(include_bytes!("../assets/icons/check.svg")),
+            "icons/arrow-right.svg" => Some(include_bytes!("../assets/icons/arrow-right.svg")),
+            "icons/logout.svg" => Some(include_bytes!("../assets/icons/logout.svg")),
             _ => None,
         };
         Ok(bytes.map(Cow::Borrowed))
@@ -41,6 +49,14 @@ impl AssetSource for EmbeddedAssets {
             "icons/win-maximize.svg".into(),
             "icons/win-restore.svg".into(),
             "icons/win-close.svg".into(),
+            "icons/folder.svg".into(),
+            "icons/rocket.svg".into(),
+            "icons/terminal.svg".into(),
+            "icons/plus.svg".into(),
+            "icons/refresh.svg".into(),
+            "icons/check.svg".into(),
+            "icons/arrow-right.svg".into(),
+            "icons/logout.svg".into(),
         ])
     }
 }

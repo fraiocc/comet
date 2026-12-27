@@ -14,16 +14,15 @@ pub fn card() -> Div {
 pub fn inset_panel() -> Div {
     div()
         .bg(theme::inset_panel())
-        .border_1()
-        .border_color(theme::border_subtle())
         .rounded(theme::radius_lg())
-        .p(px(14.0))
+        .px(px(14.0))
+        .py(px(12.0))
 }
 
 pub fn section_header(title: impl Into<SharedString>, subtitle: Option<SharedString>) -> Div {
     let mut header = div().flex().flex_col().gap(px(4.0)).child(
         div()
-            .text_size(px(22.0))
+            .text_size(px(26.0))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(theme::heading())
             .child(title.into()),

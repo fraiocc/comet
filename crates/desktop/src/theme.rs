@@ -75,10 +75,6 @@ pub fn accent_bright() -> Hsla {
     rgb(0xcdeaff).into()
 }
 
-pub fn accent_indigo() -> Hsla {
-    rgb(0x8296ff).into()
-}
-
 pub fn accent_soft() -> Hsla {
     rgba(0x8296ff1f).into()
 }

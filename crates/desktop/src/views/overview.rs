@@ -1,9 +1,8 @@
-use gpui::{Context, FontWeight, SharedString, div, prelude::*, px};
+use gpui::{Context, FontWeight, Hsla, SharedString, div, prelude::*, px, rgba};
 
 use crate::animations;
 use crate::components::{
-    BadgeTone, ButtonSize, ButtonVariant, badge, button, card, inset_panel, section_header,
-    target_badge,
+    ButtonSize, ButtonVariant, button, button_with_icon, card, inset_panel, section_header, ui_icon,
 };
 use crate::route::{Route, ToolTab};
 use crate::state::CometApp;
@@ -17,8 +16,8 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
         .flat_map(|p| p.targets.iter())
         .filter(|t| t.enabled)
         .count();
-    let total_targets: usize = app.projects.iter().map(|p| p.targets.len()).sum();
     let recent_publishes = app.history_records.len();
+    let latest_tag = app.history_records.first().map(|r| r.tag.clone());
 
     let query = app
         .overview_search
@@ -42,13 +41,13 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
 
     let header = div()
         .flex()
-        .items_center()
+        .items_end()
         .justify_between()
         .gap(px(16.0))
         .child(section_header(
-            "Overview",
+            "Workspace",
             Some(SharedString::from(
-                "Manage repositories, publishing targets, and recent release activity.",
+                "Repositories and publishing targets synced with Comet.",
             )),
         ))
         .child(
@@ -57,15 +56,16 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
                 .items_center()
                 .gap(px(8.0))
                 .child(
-                    button(
+                    button_with_icon(
                         "overview-refresh-btn",
+                        "refresh",
                         if app.workspace_loading {
                             "Syncing..."
                         } else {
                             "Sync"
                         },
                         ButtonVariant::Secondary,
-                        ButtonSize::Sm,
+                        ButtonSize::Md,
                         app.workspace_loading,
                     )
                     .on_click(cx.listener(|this, _ev, _window, cx| {
@@ -73,11 +73,12 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
                     })),
                 )
                 .child(
-                    button(
+                    button_with_icon(
                         "overview-new-proj-btn",
-                        "+ New Project",
+                        "plus",
+                        "New Project",
                         ButtonVariant::Secondary,
-                        ButtonSize::Sm,
+                        ButtonSize::Md,
                         false,
                     )
                     .on_click(cx.listener(|this, _ev, _window, cx| {
@@ -85,11 +86,12 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
                     })),
                 )
                 .child(
-                    button(
+                    button_with_icon(
                         "overview-publish-btn",
+                        "rocket",
                         "Publish Release",
                         ButtonVariant::Primary,
-                        ButtonSize::Sm,
+                        ButtonSize::Md,
                         false,
                     )
                     .on_click(cx.listener(|this, _ev, _window, cx| {
@@ -98,321 +100,554 @@ pub fn render_overview(app: &CometApp, cx: &mut Context<CometApp>) -> impl IntoE
                 ),
         );
 
-    let stats_row = animations::fade_up(
+    let stats_row = animations::fade_up_delayed(
         div()
             .flex()
             .gap(px(14.0))
             .child(stat_card(
                 "Projects",
                 total_projects.to_string(),
-                "Connected GitHub repositories",
-                theme::accent(),
+                "folder",
+                theme::subtle(),
+                None,
+                false,
             ))
             .child(stat_card(
                 "Active Targets",
-                format!("{active_targets} / {total_targets}"),
-                "Modrinth, Hangar & CurseForge",
+                active_targets.to_string(),
+                "check",
                 theme::success(),
+                None,
+                active_targets > 0,
             ))
             .child(stat_card(
-                "Local Publishes",
+                "Recent Publishes",
                 recent_publishes.to_string(),
-                "Recorded in ~/.comet/history.json",
-                theme::accent_indigo(),
+                "terminal",
+                theme::accent(),
+                latest_tag,
+                false,
             )),
-        "overview-stats",
-        380,
-        10.0,
+        ("overview-stats", app.route_transition_seq),
+        320,
+        55,
+        12.0,
     );
 
-    let projects_section = div()
-        .flex()
-        .flex_col()
-        .gap(px(14.0))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .gap(px(14.0))
-                .child(
-                    div()
-                        .text_size(px(16.0))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::heading())
-                        .child("Projects"),
-                )
-                .child(div().w(px(300.0)).child(app.overview_search.clone())),
-        )
-        .child(if filtered_projects.is_empty() {
-            card()
-                .flex()
-                .flex_col()
-                .items_center()
-                .gap(px(8.0))
-                .py(px(32.0))
-                .child(
-                    div()
-                        .text_size(px(14.0))
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(theme::text())
-                        .child(if total_projects == 0 {
-                            "No projects connected yet"
-                        } else {
-                            "No matching projects"
-                        }),
-                )
-                .child(
-                    div().text_size(px(12.5)).text_color(theme::muted()).child(
-                        "Create a project above or configure repositories on comet.fraio.cc.",
-                    ),
-                )
-                .into_any_element()
-        } else {
-            div()
-                .flex()
-                .flex_wrap()
-                .gap(px(14.0))
-                .children(filtered_projects.into_iter().map(|project| {
-                    let repo = project.repo_full_name.clone();
-                    let repo_for_pub = repo.clone();
-                    let enabled_count = project.targets.iter().filter(|t| t.enabled).count();
-                    let total_t = project.targets.len();
-                    let card_id = SharedString::from(format!("proj-card-{}", project.id));
-                    let pub_id = SharedString::from(format!("proj-pub-{}", project.id));
-
-                    div()
-                        .id(card_id)
-                        .w(px(310.0))
-                        .bg(theme::surface())
-                        .border_1()
-                        .border_color(theme::border_card())
-                        .hover(|s| {
-                            s.bg(theme::surface_hover_card())
-                                .border_color(theme::border_card_hover())
-                        })
-                        .rounded(theme::radius_xl())
-                        .p(px(18.0))
-                        .cursor_pointer()
-                        .flex()
-                        .flex_col()
-                        .gap(px(12.0))
-                        .on_click(cx.listener(move |this, _ev, _window, cx| {
-                            this.open_project(repo.clone(), cx);
-                        }))
-                        .child(
-                            div()
-                                .flex()
-                                .items_start()
-                                .justify_between()
-                                .gap(px(8.0))
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_col()
-                                        .gap(px(3.0))
-                                        .min_w_0()
-                                        .child(
-                                            div()
-                                                .text_size(px(15.0))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(theme::heading())
-                                                .truncate()
-                                                .child(SharedString::from(
-                                                    project.display_name.clone(),
-                                                )),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_size(px(12.0))
-                                                .text_color(theme::muted())
-                                                .truncate()
-                                                .child(SharedString::from(
-                                                    project.repo_full_name.clone(),
-                                                )),
-                                        ),
-                                )
-                                .child(badge(
-                                    format!("{enabled_count}/{total_t} active"),
-                                    if enabled_count > 0 {
-                                        BadgeTone::Success
-                                    } else {
-                                        BadgeTone::Neutral
-                                    },
-                                )),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_wrap()
-                                .gap(px(6.0))
-                                .children(project.targets.iter().map(|t| target_badge(t.kind))),
-                        )
-                        .child(
-                            div()
-                                .pt(px(6.0))
-                                .border_t_1()
-                                .border_color(theme::border_subtle())
-                                .flex()
-                                .items_center()
-                                .justify_between()
-                                .child(div().text_size(px(11.5)).text_color(theme::subtle()).child(
-                                    SharedString::from(format!(
-                                        "Pattern: {}",
-                                        project.asset_pattern
-                                    )),
-                                ))
-                                .child(
-                                    button(
-                                        pub_id,
-                                        "Publish",
-                                        ButtonVariant::Secondary,
-                                        ButtonSize::Sm,
-                                        false,
-                                    )
-                                    .on_click(cx.listener(
-                                        move |this, _ev, _window, cx| {
-                                            cx.stop_propagation();
-                                            this.open_publish_for(repo_for_pub.clone(), None, cx);
-                                        },
-                                    )),
-                                ),
-                        )
-                }))
-                .into_any_element()
-        });
-
-    let activity_section = card()
-        .flex()
-        .flex_col()
-        .gap(px(12.0))
-        .child(
-            div()
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .text_size(px(15.5))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(theme::heading())
-                        .child("Recent Local Activity"),
-                )
-                .child(
-                    button(
-                        "overview-all-history",
-                        "View All History",
-                        ButtonVariant::Ghost,
-                        ButtonSize::Sm,
-                        false,
-                    )
-                    .on_click(cx.listener(|this, _ev, _window, cx| {
-                        this.navigate(Route::Tools(ToolTab::History), cx);
-                    })),
-                ),
-        )
-        .child(if recent_items.is_empty() {
-            div()
-                .py(px(12.0))
-                .text_size(px(13.0))
-                .text_color(theme::muted())
-                .child("No local publish runs recorded yet.")
-                .into_any_element()
-        } else {
+    let projects_section =
+        animations::fade_up_delayed(
             div()
                 .flex()
                 .flex_col()
-                .gap(px(8.0))
-                .children(recent_items.into_iter().map(|rec| {
-                    let ok_count = rec.results.iter().filter(|r| r.status == "success").count();
-                    let fail_count = rec.results.iter().filter(|r| r.status != "success").count();
-                    inset_panel()
+                .gap(px(14.0))
+                .child(
+                    div()
                         .flex()
                         .items_center()
                         .justify_between()
-                        .gap(px(12.0))
+                        .gap(px(14.0))
                         .child(
                             div()
                                 .flex()
-                                .flex_col()
-                                .gap(px(2.0))
+                                .items_center()
+                                .gap(px(9.0))
                                 .child(
                                     div()
-                                        .text_size(px(13.0))
-                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_size(px(15.5))
+                                        .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(theme::heading())
-                                        .child(SharedString::from(format!(
-                                            "{}  •  {}",
-                                            rec.repo, rec.tag
-                                        ))),
+                                        .child("Projects"),
                                 )
                                 .child(
                                     div()
+                                        .px(px(9.0))
+                                        .py(px(2.0))
+                                        .rounded(theme::radius_full())
+                                        .bg(theme::surface())
                                         .text_size(px(11.5))
+                                        .font_weight(FontWeight::MEDIUM)
                                         .text_color(theme::muted())
-                                        .child(SharedString::from(rec.asset)),
+                                        .child(total_projects.to_string()),
                                 ),
                         )
-                        .child(badge(
-                            if fail_count == 0 {
-                                format!("{ok_count} succeeded")
-                            } else {
-                                format!("{ok_count} ok / {fail_count} failed")
-                            },
-                            if fail_count == 0 {
-                                BadgeTone::Success
-                            } else {
-                                BadgeTone::Danger
-                            },
+                        .when(total_projects > 2 || !query.is_empty(), |el| {
+                            el.child(div().w(px(260.0)).child(app.overview_search.clone()))
+                        }),
+                )
+                .child(if filtered_projects.is_empty() {
+                    card()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap(px(10.0))
+                        .py(px(40.0))
+                        .child(
+                            div()
+                                .text_size(px(16.0))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(theme::heading())
+                                .child(if total_projects == 0 {
+                                    "No projects yet"
+                                } else {
+                                    "No matching projects"
+                                }),
+                        )
+                        .child(div().text_size(px(13.0)).text_color(theme::muted()).child(
+                            "Import your first GitHub repository to start publishing releases.",
                         ))
-                }))
-                .into_any_element()
-        });
+                        .when(total_projects == 0, |el| {
+                            el.child(
+                                div().mt(px(6.0)).child(
+                                    button_with_icon(
+                                        "overview-empty-new-proj",
+                                        "plus",
+                                        "New Project",
+                                        ButtonVariant::Primary,
+                                        ButtonSize::Md,
+                                        false,
+                                    )
+                                    .on_click(cx.listener(
+                                        |this, _ev, _window, cx| {
+                                            this.open_new_project_modal(cx);
+                                        },
+                                    )),
+                                ),
+                            )
+                        })
+                        .into_any_element()
+                } else {
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap(px(14.0))
+                        .children(filtered_projects.into_iter().map(|project| {
+                            let repo = project.repo_full_name.clone();
+                            let repo_for_pub = repo.clone();
+                            let initial = project
+                                .display_name
+                                .chars()
+                                .next()
+                                .unwrap_or('C')
+                                .to_uppercase()
+                                .to_string();
+                            let card_id = SharedString::from(format!("proj-card-{}", project.id));
+                            let pub_id = SharedString::from(format!("proj-pub-{}", project.id));
 
-    animations::fade_up(
-        div()
+                            div()
+                                .id(card_id)
+                                .flex_1()
+                                .min_w(px(310.0))
+                                .max_w(px(540.0))
+                                .bg(theme::surface())
+                                .border_1()
+                                .border_color(theme::border_card())
+                                .hover(|s| {
+                                    s.bg(theme::surface_hover_card())
+                                        .border_color(theme::border_card_hover())
+                                })
+                                .rounded(theme::radius_xl())
+                                .p(px(18.0))
+                                .cursor_pointer()
+                                .flex()
+                                .flex_col()
+                                .justify_between()
+                                .gap(px(16.0))
+                                .on_click(cx.listener(move |this, _ev, _window, cx| {
+                                    this.open_project(repo.clone(), cx);
+                                }))
+                                .child(
+                                    div()
+                                        .flex()
+                                        .items_start()
+                                        .justify_between()
+                                        .gap(px(12.0))
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap(px(12.0))
+                                                .min_w_0()
+                                                .child(
+                                                    div()
+                                                        .w(px(40.0))
+                                                        .h(px(40.0))
+                                                        .flex_shrink_0()
+                                                        .rounded(theme::radius_lg())
+                                                        .bg(theme::accent_soft())
+                                                        .text_color(theme::accent())
+                                                        .text_size(px(15.0))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .flex()
+                                                        .items_center()
+                                                        .justify_center()
+                                                        .child(initial),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .flex_col()
+                                                        .gap(px(2.0))
+                                                        .min_w_0()
+                                                        .child(
+                                                            div()
+                                                                .text_size(px(15.0))
+                                                                .font_weight(FontWeight::SEMIBOLD)
+                                                                .text_color(theme::heading())
+                                                                .truncate()
+                                                                .child(SharedString::from(
+                                                                    project.display_name.clone(),
+                                                                )),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .text_size(px(12.0))
+                                                                .text_color(theme::muted())
+                                                                .truncate()
+                                                                .child(SharedString::from(
+                                                                    project.repo_full_name.clone(),
+                                                                )),
+                                                        ),
+                                                ),
+                                        )
+                                        .child(div().mt(px(4.0)).child(ui_icon(
+                                            "arrow-right",
+                                            15.0,
+                                            theme::subtle(),
+                                        ))),
+                                )
+                                .child(
+                                    inset_panel()
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .gap(px(8.0))
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_wrap()
+                                                .items_center()
+                                                .gap(px(6.0))
+                                                .children(project.targets.iter().map(|t| {
+                                                    let label = t.kind.to_string();
+                                                    let dot_col = if t.enabled {
+                                                        theme::success()
+                                                    } else {
+                                                        theme::subtle()
+                                                    };
+                                                    div()
+                                                        .px(px(8.0))
+                                                        .py(px(3.0))
+                                                        .rounded(theme::radius_sm())
+                                                        .bg(theme::surface())
+                                                        .flex()
+                                                        .items_center()
+                                                        .gap(px(5.0))
+                                                        .child(
+                                                            div()
+                                                                .w(px(6.0))
+                                                                .h(px(6.0))
+                                                                .rounded(theme::radius_full())
+                                                                .bg(dot_col),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .text_size(px(11.5))
+                                                                .font_weight(FontWeight::MEDIUM)
+                                                                .text_color(theme::text())
+                                                                .child(SharedString::from(label)),
+                                                        )
+                                                }))
+                                                .when(project.targets.is_empty(), |el| {
+                                                    el.child(
+                                                        div()
+                                                            .text_size(px(11.5))
+                                                            .text_color(theme::subtle())
+                                                            .child("0 active targets"),
+                                                    )
+                                                }),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .items_center()
+                                                .gap(px(8.0))
+                                                .child(
+                                                    div()
+                                                        .text_size(px(11.5))
+                                                        .text_color(theme::muted())
+                                                        .child(SharedString::from(
+                                                            project.asset_pattern.clone(),
+                                                        )),
+                                                )
+                                                .child(
+                                                    button(
+                                                        pub_id,
+                                                        "Publish",
+                                                        ButtonVariant::Secondary,
+                                                        ButtonSize::Sm,
+                                                        false,
+                                                    )
+                                                    .on_click(cx.listener(
+                                                        move |this, _ev, _window, cx| {
+                                                            cx.stop_propagation();
+                                                            this.open_publish_for(
+                                                                repo_for_pub.clone(),
+                                                                None,
+                                                                cx,
+                                                            );
+                                                        },
+                                                    )),
+                                                ),
+                                        ),
+                                )
+                        }))
+                        .into_any_element()
+                }),
+            ("overview-projects", app.route_transition_seq),
+            340,
+            115,
+            12.0,
+        );
+
+    let activity_section = animations::fade_up_delayed(
+        card()
             .flex()
             .flex_col()
-            .gap(px(22.0))
-            .child(header)
-            .child(stats_row)
-            .child(projects_section)
-            .child(activity_section),
-        "overview-view",
-        280,
-        8.0,
-    )
+            .gap(px(14.0))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.0))
+                            .child(
+                                div()
+                                    .text_size(px(14.5))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(theme::heading())
+                                    .child("Recent Publishes"),
+                            )
+                            .when(recent_publishes > 0, |el| {
+                                el.child(
+                                    div()
+                                        .text_size(px(12.0))
+                                        .text_color(theme::subtle())
+                                        .child(recent_publishes.to_string()),
+                                )
+                            }),
+                    )
+                    .child(
+                        div()
+                            .id("overview-view-history")
+                            .text_size(px(12.0))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme::accent())
+                            .hover(|s| s.text_color(theme::accent_bright()))
+                            .cursor_pointer()
+                            .on_click(cx.listener(|this, _ev, _window, cx| {
+                                this.navigate(Route::Tools(ToolTab::History), cx);
+                            }))
+                            .child("View All History"),
+                    ),
+            )
+            .child(if recent_items.is_empty() {
+                inset_panel()
+                    .py(px(22.0))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(
+                        div()
+                            .text_size(px(12.5))
+                            .text_color(theme::muted())
+                            .child("Publishes from Comet Desktop or CLI will appear here."),
+                    )
+                    .into_any_element()
+            } else {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(8.0))
+                    .children(recent_items.into_iter().map(|rec| {
+                        inset_panel()
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .gap(px(12.0))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(5.0))
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .items_center()
+                                            .gap(px(8.0))
+                                            .child(
+                                                div()
+                                                    .text_size(px(13.5))
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(theme::heading())
+                                                    .truncate()
+                                                    .child(SharedString::from(rec.repo.clone())),
+                                            )
+                                            .child(
+                                                div()
+                                                    .px(px(7.0))
+                                                    .py(px(2.0))
+                                                    .rounded(theme::radius_sm())
+                                                    .bg(theme::accent_soft())
+                                                    .text_size(px(11.0))
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(theme::accent())
+                                                    .child(SharedString::from(rec.tag.clone())),
+                                            )
+                                            .child(
+                                                div()
+                                                    .px(px(7.0))
+                                                    .py(px(1.5))
+                                                    .rounded(theme::radius_full())
+                                                    .bg(rgba(0xffffff0f))
+                                                    .text_size(px(10.0))
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(theme::muted())
+                                                    .child("LOCAL"),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_wrap()
+                                            .items_center()
+                                            .gap(px(6.0))
+                                            .children(rec.results.iter().map(|res| {
+                                                let ok = res.status == "success";
+                                                div()
+                                                    .px(px(7.0))
+                                                    .py(px(2.0))
+                                                    .rounded(theme::radius_sm())
+                                                    .bg(if ok {
+                                                        theme::success_bg()
+                                                    } else {
+                                                        theme::danger_bg()
+                                                    })
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap(px(4.0))
+                                                    .when(ok, |el| {
+                                                        el.child(ui_icon(
+                                                            "check",
+                                                            10.0,
+                                                            theme::success(),
+                                                        ))
+                                                    })
+                                                    .child(
+                                                        div()
+                                                            .text_size(px(11.0))
+                                                            .font_weight(FontWeight::MEDIUM)
+                                                            .text_color(if ok {
+                                                                theme::success()
+                                                            } else {
+                                                                theme::danger()
+                                                            })
+                                                            .child(SharedString::from(
+                                                                res.kind.clone(),
+                                                            )),
+                                                    )
+                                            })),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_size(px(11.5))
+                                    .text_color(theme::subtle())
+                                    .child(SharedString::from(rec.asset.clone())),
+                            )
+                    }))
+                    .into_any_element()
+            }),
+        ("overview-activity", app.route_transition_seq),
+        360,
+        175,
+        12.0,
+    );
+
+    div()
+        .flex()
+        .flex_col()
+        .gap(px(26.0))
+        .child(header)
+        .child(stats_row)
+        .child(projects_section)
+        .child(activity_section)
 }
 
 fn stat_card(
     label: &'static str,
     value: String,
-    subtitle: &'static str,
-    accent: gpui::Hsla,
-) -> gpui::Div {
+    icon_name: &'static str,
+    icon_color: Hsla,
+    tag_pill: Option<String>,
+    show_live_dot: bool,
+) -> impl IntoElement {
     card()
         .flex_1()
         .flex()
         .flex_col()
-        .gap(px(6.0))
+        .gap(px(10.0))
         .child(
             div()
-                .text_size(px(12.0))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(theme::muted())
-                .child(label),
+                .flex()
+                .items_center()
+                .justify_between()
+                .child(
+                    div()
+                        .text_size(px(12.0))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(theme::muted())
+                        .child(label),
+                )
+                .child(ui_icon(icon_name, 15.0, icon_color)),
         )
         .child(
             div()
-                .text_size(px(26.0))
-                .font_weight(FontWeight::BOLD)
-                .text_color(accent)
-                .child(SharedString::from(value)),
-        )
-        .child(
-            div()
-                .text_size(px(11.5))
-                .text_color(theme::subtle())
-                .child(subtitle),
+                .flex()
+                .items_center()
+                .gap(px(9.0))
+                .child(
+                    div()
+                        .text_size(px(26.0))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(theme::heading())
+                        .child(SharedString::from(value)),
+                )
+                .when(show_live_dot, |el| {
+                    el.child(
+                        div()
+                            .w(px(8.0))
+                            .h(px(8.0))
+                            .rounded(theme::radius_full())
+                            .bg(theme::success()),
+                    )
+                })
+                .when_some(tag_pill, |el, tag| {
+                    el.child(
+                        div()
+                            .px(px(7.0))
+                            .py(px(2.0))
+                            .rounded(theme::radius_sm())
+                            .bg(theme::accent_soft())
+                            .text_size(px(11.0))
+                            .font_weight(FontWeight::MEDIUM)
+                            .text_color(theme::accent())
+                            .child(SharedString::from(tag)),
+                    )
+                }),
         )
 }

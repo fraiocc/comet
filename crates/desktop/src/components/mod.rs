@@ -1,6 +1,7 @@
 pub mod auth_shader;
 pub mod badge;
 pub mod button;
+pub mod icon;
 pub mod input;
 pub mod logo;
 pub mod modal;
@@ -11,7 +12,8 @@ pub mod titlebar;
 pub mod toast;
 
 pub use badge::{BadgeTone, badge, target_badge};
-pub use button::{ButtonSize, ButtonVariant, button};
+pub use button::{ButtonSize, ButtonVariant, button, button_with_icon};
+pub use icon::ui_icon;
 pub use input::{InputEvent, TextInput};
 pub use logo::comet_logo;
 pub use modal::{ModalTone, modal_overlay};
