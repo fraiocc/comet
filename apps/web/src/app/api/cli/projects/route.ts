@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { eq, inArray } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 import { db } from "@/db";
 import { projects, targets } from "@/db/schema";
@@ -13,22 +13,29 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const userProjects = await db
-    .select()
-    .from(projects)
-    .where(eq(projects.userId, user.id));
-
-  const githubToken = await getValidGithubToken(user);
+  const [userProjects, allTargets, githubToken] = await Promise.all([
+    db.select().from(projects).where(eq(projects.userId, user.id)),
+    db
+      .select({ target: targets })
+      .from(targets)
+      .innerJoin(projects, eq(targets.projectId, projects.id))
+      .where(eq(projects.userId, user.id)),
+    getValidGithubToken(user),
+  ]);
 
   if (userProjects.length === 0) {
     return NextResponse.json({ projects: [], githubToken });
   }
 
-  const projectIds = userProjects.map((p) => p.id);
-  const allTargets = await db
-    .select()
-    .from(targets)
-    .where(inArray(targets.projectId, projectIds));
+  const targetsByProject = new Map<string, (typeof targets.$inferSelect)[]>();
+  for (const row of allTargets) {
+    const list = targetsByProject.get(row.target.projectId);
+    if (list) {
+      list.push(row.target);
+    } else {
+      targetsByProject.set(row.target.projectId, [row.target]);
+    }
+  }
 
   const payload = userProjects.map((project) => ({
     id: project.id,
@@ -37,22 +44,20 @@ export async function GET(req: NextRequest) {
     assetPattern: project.assetPattern,
     defaultChangelog: project.defaultChangelog,
     discordWebhookUrl: project.discordWebhookUrl,
-    targets: allTargets
-      .filter((t) => t.projectId === project.id)
-      .map((t) => ({
-        id: t.id,
-        kind: t.kind,
-        enabled: t.enabled,
-        externalProjectId: t.externalProjectId,
-        token: decryptSecret(t.encryptedToken),
-        gameVersions: t.gameVersions,
-        loaders: t.loaders,
-        dependencies: t.dependencies,
-        loaderAssets: t.loaderAssets,
-        platformVersions: t.platformVersions,
-        channel: t.channel,
-        descriptionOverride: t.descriptionOverride,
-      })),
+    targets: (targetsByProject.get(project.id) ?? []).map((t) => ({
+      id: t.id,
+      kind: t.kind,
+      enabled: t.enabled,
+      externalProjectId: t.externalProjectId,
+      token: decryptSecret(t.encryptedToken),
+      gameVersions: t.gameVersions,
+      loaders: t.loaders,
+      dependencies: t.dependencies,
+      loaderAssets: t.loaderAssets,
+      platformVersions: t.platformVersions,
+      channel: t.channel,
+      descriptionOverride: t.descriptionOverride,
+    })),
   }));
 
   return NextResponse.json({ projects: payload, githubToken });

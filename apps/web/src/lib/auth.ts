@@ -1,4 +1,6 @@
+import { cache } from "react";
 import { cookies } from "next/headers";
+import { after } from "next/server";
 import { eq } from "drizzle-orm";
 import { SignJWT, jwtVerify } from "jose";
 
@@ -7,13 +9,20 @@ import { cliTokens, users } from "@/db/schema";
 import { hashToken } from "@/lib/crypto";
 
 const SESSION_COOKIE = "comet_session";
+const LAST_USED_THROTTLE_MS = 5 * 60 * 1000;
+
+let cachedSecret: Uint8Array | null = null;
 
 function getSessionSecret(): Uint8Array {
+  if (cachedSecret) {
+    return cachedSecret;
+  }
   const secret = process.env.SESSION_SECRET ?? "";
   if (secret.length < 16) {
     throw new Error("SESSION_SECRET must be at least 16 characters");
   }
-  return new TextEncoder().encode(secret);
+  cachedSecret = new TextEncoder().encode(secret);
+  return cachedSecret;
 }
 
 export async function createSessionCookie(userId: string): Promise<void> {
@@ -38,7 +47,7 @@ export async function clearSessionCookie(): Promise<void> {
   store.delete(SESSION_COOKIE);
 }
 
-export async function getSessionUser() {
+export const getSessionUser = cache(async () => {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
   if (!token) {
@@ -55,7 +64,7 @@ export async function getSessionUser() {
   } catch {
     return null;
   }
-}
+});
 
 export async function authenticateCliRequest(authHeader: string | null) {
   if (!authHeader?.startsWith("Bearer ")) {
@@ -70,6 +79,7 @@ export async function authenticateCliRequest(authHeader: string | null) {
   const [record] = await db
     .select({
       tokenId: cliTokens.id,
+      lastUsedAt: cliTokens.lastUsedAt,
       user: users,
     })
     .from(cliTokens)
@@ -81,10 +91,22 @@ export async function authenticateCliRequest(authHeader: string | null) {
     return null;
   }
 
-  await db
-    .update(cliTokens)
-    .set({ lastUsedAt: new Date() })
-    .where(eq(cliTokens.id, record.tokenId));
+  const shouldTouch =
+    !record.lastUsedAt || Date.now() - record.lastUsedAt.getTime() >= LAST_USED_THROTTLE_MS;
+
+  if (shouldTouch) {
+    const tokenId = record.tokenId;
+    after(async () => {
+      try {
+        await db
+          .update(cliTokens)
+          .set({ lastUsedAt: new Date() })
+          .where(eq(cliTokens.id, tokenId));
+      } catch {
+        // Non-critical metadata update.
+      }
+    });
+  }
 
   return record.user;
 }

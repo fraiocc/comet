@@ -13,17 +13,19 @@ export async function GET(
   const style = parseBadgeStyle(req.nextUrl.searchParams.get("style"));
   const fullName = `${owner}/${repo}`.toLowerCase();
 
-  const [project] = await db
+  const rows = await db
     .select({
-      id: projects.id,
       displayName: projects.displayName,
-      repoFullName: projects.repoFullName,
+      releaseTag: publishHistory.releaseTag,
+      results: publishHistory.results,
     })
     .from(projects)
+    .leftJoin(publishHistory, eq(publishHistory.projectId, projects.id))
     .where(sql`lower(${projects.repoFullName}) = ${fullName}`)
-    .limit(1);
+    .orderBy(desc(publishHistory.createdAt))
+    .limit(10);
 
-  if (!project) {
+  if (rows.length === 0) {
     const svg = renderBadgeSvg({
       projectName: repo,
       version: "not found",
@@ -39,20 +41,11 @@ export async function GET(
     });
   }
 
-  const recent = await db
-    .select({
-      releaseTag: publishHistory.releaseTag,
-      results: publishHistory.results,
-    })
-    .from(publishHistory)
-    .where(eq(publishHistory.projectId, project.id))
-    .orderBy(desc(publishHistory.createdAt))
-    .limit(10);
-
   let latestVersion: string | null = null;
   let succeededPlatforms: string[] = [];
 
-  for (const row of recent) {
+  for (const row of rows) {
+    if (!row.releaseTag || !row.results) continue;
     const ok = row.results.filter((r) => r.status === "success").map((r) => r.kind);
     if (ok.length > 0) {
       latestVersion = row.releaseTag;
@@ -62,7 +55,7 @@ export async function GET(
   }
 
   const svg = renderBadgeSvg({
-    projectName: project.displayName,
+    projectName: rows[0].displayName,
     version: latestVersion,
     platforms: succeededPlatforms,
     style,

@@ -3,6 +3,22 @@ import { NextResponse } from "next/server";
 import { APP_VERSION } from "@/lib/version";
 
 const WEB_USER_AGENT = `comet-web/${APP_VERSION}`;
+const META_CACHE_TTL_MS = 30 * 60 * 1000;
+const META_CACHE_HEADERS = {
+  "Cache-Control": "public, max-age=1800, s-maxage=3600, stale-while-revalidate=86400",
+};
+
+interface MinecraftMetaPayload {
+  gameVersions: string[];
+  velocityVersions: string[];
+  waterfallVersions: string[];
+  loaders: {
+    plugins: string[];
+    mods: string[];
+  };
+}
+
+let cachedMeta: { data: MinecraftMetaPayload; expiresAt: number } | null = null;
 
 interface ModrinthGameVersion {
   version: string;
@@ -120,28 +136,36 @@ function isAtLeast120(version: string): boolean {
 }
 
 export async function GET() {
+  if (cachedMeta && Date.now() < cachedMeta.expiresAt) {
+    return NextResponse.json(cachedMeta.data, { headers: META_CACHE_HEADERS });
+  }
+
   try {
     const [versionsResp, loadersResp, velocityResp, waterfallResp] = await Promise.all([
       fetch("https://api.modrinth.com/v2/tag/game_version", {
         headers: { "User-Agent": WEB_USER_AGENT },
+        signal: AbortSignal.timeout(4000),
         next: { revalidate: 3600 },
-      }),
+      }).catch(() => null),
       fetch("https://api.modrinth.com/v2/tag/loader", {
         headers: { "User-Agent": WEB_USER_AGENT },
+        signal: AbortSignal.timeout(4000),
         next: { revalidate: 3600 },
-      }),
+      }).catch(() => null),
       fetch("https://fill.papermc.io/v3/projects/velocity", {
         headers: { "User-Agent": WEB_USER_AGENT },
+        signal: AbortSignal.timeout(4000),
         next: { revalidate: 3600 },
       }).catch(() => null),
       fetch("https://fill.papermc.io/v3/projects/waterfall", {
         headers: { "User-Agent": WEB_USER_AGENT },
+        signal: AbortSignal.timeout(4000),
         next: { revalidate: 3600 },
       }).catch(() => null),
     ]);
 
     let gameVersions = FALLBACK_VERSIONS;
-    if (versionsResp.ok) {
+    if (versionsResp?.ok) {
       const rawVersions = (await versionsResp.json()) as ModrinthGameVersion[];
       const releases = rawVersions
         .filter((v) => v.version_type === "release")
@@ -158,7 +182,7 @@ export async function GET() {
 
     let pluginLoaders = FALLBACK_PLUGIN_LOADERS;
     let modLoaders = FALLBACK_MOD_LOADERS;
-    if (loadersResp.ok) {
+    if (loadersResp?.ok) {
       const rawLoaders = (await loadersResp.json()) as ModrinthLoader[];
       const plugins = rawLoaders
         .filter((l) => l.supported_project_types.includes("plugin"))
@@ -187,7 +211,7 @@ export async function GET() {
       }
     }
 
-    return NextResponse.json({
+    const payload: MinecraftMetaPayload = {
       gameVersions,
       velocityVersions,
       waterfallVersions,
@@ -195,16 +219,22 @@ export async function GET() {
         plugins: pluginLoaders,
         mods: modLoaders,
       },
-    });
+    };
+    cachedMeta = { data: payload, expiresAt: Date.now() + META_CACHE_TTL_MS };
+
+    return NextResponse.json(payload, { headers: META_CACHE_HEADERS });
   } catch {
-    return NextResponse.json({
-      gameVersions: FALLBACK_VERSIONS,
-      velocityVersions: FALLBACK_VELOCITY_VERSIONS,
-      waterfallVersions: FALLBACK_WATERFALL_VERSIONS,
-      loaders: {
-        plugins: FALLBACK_PLUGIN_LOADERS,
-        mods: FALLBACK_MOD_LOADERS,
+    return NextResponse.json(
+      {
+        gameVersions: FALLBACK_VERSIONS,
+        velocityVersions: FALLBACK_VELOCITY_VERSIONS,
+        waterfallVersions: FALLBACK_WATERFALL_VERSIONS,
+        loaders: {
+          plugins: FALLBACK_PLUGIN_LOADERS,
+          mods: FALLBACK_MOD_LOADERS,
+        },
       },
-    });
+      { headers: { "Cache-Control": "public, max-age=120" } },
+    );
   }
 }
